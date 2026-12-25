@@ -17,9 +17,17 @@
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     }
 
-    #cesiumContainer {
+    #cesiumContainer,
+    #findCanvas {
       width: 100%;
       height: 100vh;
+    }
+
+    #findCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: none;
     }
 
     #controls {
@@ -209,13 +217,15 @@
       background: linear-gradient(to right, rgb(61, 43, 92), rgb(255, 122, 26), rgb(255, 235, 59));
     }
 
-    #analysisStatus {
+    #analysisStatus,
+    #findStatus {
       margin-top: 8px;
       font-size: 12px;
       color: #aaa;
     }
 
-    #locationBtn {
+    #locationBtn,
+    #findBtn {
       width: 100%;
       padding: 8px;
       background: #444;
@@ -229,6 +239,45 @@
 
     #locationBtn:hover {
       background: #555;
+    }
+
+    #findBtn {
+      margin-bottom: 0;
+      background: #0078d4;
+      font-weight: bold;
+    }
+
+    #findBtn:hover {
+      background: #1084d8;
+    }
+
+    #findBtn:disabled {
+      background: #555;
+      cursor: wait;
+    }
+
+    #findList button {
+      display: block;
+      width: 100%;
+      padding: 8px;
+      margin-top: 6px;
+      background: #333;
+      border: 1px solid #555;
+      border-radius: 4px;
+      color: white;
+      font-size: 13px;
+      text-align: start;
+      cursor: pointer;
+    }
+
+    #findList button:hover {
+      background: #444;
+    }
+
+    #findList small {
+      display: block;
+      margin-top: 2px;
+      color: #aaa;
     }
 
     /* Weather info panel */
@@ -354,6 +403,11 @@
         display: none;
       }
 
+      /* Only the title bar, after picking a place to look at */
+      #controls.minimized > :not(#panelToggle, h3) {
+        display: none;
+      }
+
       /* Larger touch targets */
       .quick-times button {
         padding: 10px 8px;
@@ -361,7 +415,8 @@
         min-width: 40px;
       }
 
-      #locationBtn {
+      #locationBtn,
+      #findBtn {
         padding: 12px;
         font-size: 14px;
       }
@@ -388,7 +443,8 @@
       }
 
       /* Cesium container should not be hidden behind the panel */
-      #cesiumContainer {
+      #cesiumContainer,
+      #findCanvas {
         height: 100vh;
         height: 100dvh;
       }
@@ -397,6 +453,7 @@
 </head>
 <body>
   <div id="cesiumContainer"></div>
+  <canvas id="findCanvas" hidden></canvas>
 
   <div id="controls" class="collapsed">
     <button id="panelToggle" aria-label="Toggle panel"></button>
@@ -461,6 +518,30 @@
       <span>Sun</span>
     </div>
     <div id="analysisStatus" hidden></div>
+
+    <div class="section-header">Find a Place</div>
+    <div class="inline-inputs">
+      <div class="control-group">
+        <label for="findKind">Looking for</label>
+        <select id="findKind">
+          <option value="picnic">Picnic spots</option>
+          <option value="walk">Walking paths</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label for="findLight">In the</label>
+        <select id="findLight">
+          <option value="shade">Shade</option>
+          <option value="sun">Sun</option>
+        </select>
+      </div>
+    </div>
+    <button id="findBtn">Find in View</button>
+    <div id="findStatus">Searches the area on screen, for the hours above.</div>
+    <div id="findList"></div>
+    <div class="weather-source">
+      Parks and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors
+    </div>
 
     <div id="status">
       Loading tiles: <span id="tilesLoaded">0</span>/7
@@ -753,6 +834,7 @@
     const MAP_SIZE = 1024; // texels per side, a power of 2
     const STEP_MINUTES = 10;
     const CAMERA_HEIGHT = 3000; // metres of the top-down camera above the centre of the view
+    const NO_DATA = '-5000.0';  // heights below this mean the 3D model has nothing there
 
     const { scene } = viewer;
     const sunlightEnabled = document.getElementById('sunlightEnabled');
@@ -767,7 +849,7 @@
       in vec2 v_textureCoordinates;
       void main() {
         float depth = czm_unpackDepth(texture(packedDepth, v_textureCoordinates));
-        out_FragColor = vec4(mix(heightRange.x, heightRange.y, depth > 0.0 ? depth : 1.0)); // 0 = nothing there
+        out_FragColor = vec4(depth > 0.0 ? mix(heightRange.x, heightRange.y, depth) : 2.0 * ${NO_DATA});
       }`;
 
     /**
@@ -830,6 +912,7 @@
             if (height < surface) { surface = height; uv = corner; }
           }
         }
+        if (surface < ${NO_DATA}) return;
         vec4 sun = texture(sunMap, uv);
         float above = position.z - surface;
         float share = mix(sun.x, sun.y, clamp((above - 1.0) / 3.0, 0.0, 1.0));
@@ -846,9 +929,10 @@
       }`;
 
     let gpu = null;            // textures and helpers, created on first use
-    let shown = null;          // the finished map on screen: { heights, sun, metres, fromWorld }
+    let shown = null;          // the finished map on screen: its textures, size and placement (see placeMap)
     let job = null;            // the map being computed: { map, groups, done }
     let needsUpdate = false;
+    let waiting = null;        // the promise callbacks of a place search in need of a complete map
     const lastView = new Cesium.Matrix4(); // the camera's view matrix when it last came to rest
 
     /** Allocates the GPU resources of the heatmap. */
@@ -918,7 +1002,11 @@
       const axis = i => Cesium.Cartesian3.fromCartesian4(Cesium.Matrix4.getColumn(toWorld, i, new Cesium.Cartesian4()));
       const { camera } = gpu.view;
 
+      map.toWorld = toWorld;
       map.fromWorld = Cesium.Matrix4.inverseTransformation(toWorld, new Cesium.Matrix4());
+      map.toClip = Cesium.Matrix4.multiply(viewer.camera.viewMatrix, toWorld, new Cesium.Matrix4());
+      Cesium.Matrix4.multiply(viewer.camera.frustum.projectionMatrix, map.toClip, map.toClip);
+      map.altitude = Cesium.Cartographic.fromCartesian(centre).height;
       map.metres = Cesium.Math.clamp(3 * Cesium.Cartesian3.distance(viewer.camera.positionWC, centre), 200, 5000);
       camera.position = Cesium.Matrix4.multiplyByPoint(
         toWorld, new Cesium.Cartesian3(0, 0, CAMERA_HEIGHT), new Cesium.Cartesian3());
@@ -933,6 +1021,8 @@
       const { context, frameState } = scene;
       const { view, tilesPass } = gpu;
       scene.view = view;
+      const showGlobe = scene.globe.show;
+      scene.globe.show = false; // the bare globe is not part of the city
       try {
         const passState = view.pickFramebuffer.begin(view.viewport, view.viewport);
         scene.jobScheduler.disableThisFrame();
@@ -950,6 +1040,7 @@
           heightRange: new Cesium.Cartesian2(CAMERA_HEIGHT - near, CAMERA_HEIGHT - far)
         });
       } finally {
+        scene.globe.show = showGlobe;
         scene.view = scene.defaultView;
         context.endFrame();
       }
@@ -1015,10 +1106,11 @@
 
     /** Advances the heatmap by a slice small enough to keep the view interactive. Runs every frame. */
     function updateHeatmap() {
-      if (!sunlightEnabled.checked) return;
+      if (!sunlightEnabled.checked && !waiting) return;
       try {
         // A running job always finishes first, so continuous changes (e.g. holding an arrow key) still show progress.
-        if (!job && needsUpdate) {
+        // Not during a search though, which has no use for an outdated map.
+        if (needsUpdate && (!job || waiting)) {
           needsUpdate = false;
           gpu ??= createGpu();
           job = startJob();
@@ -1030,8 +1122,13 @@
             gpu.nextMap = shown ?? gpu.spareMap;
             shown = job.map;
             job = null;
-            gpu.stage.enabled = true;
+            gpu.stage.enabled = sunlightEnabled.checked;
             analysisStatus.textContent = `Share of ${analysisStart.value}:00–${analysisEnd.value}:00 in direct sun`;
+            // Tiles that load later mark the map as out of date, so a search waits for the next one
+            if (waiting && !needsUpdate && tilesets.every(tileset => tileset.tilesLoaded)) {
+              waiting.resolve(shown);
+              waiting = null;
+            }
           }
         }
         if (job || shown) requestTiles();
@@ -1040,12 +1137,20 @@
         analysisStatus.textContent = `Sunlight heatmap failed: ${error.message}`;
         job = null;
         if (gpu) gpu.stage.enabled = false;
+        waiting?.reject(error);
+        waiting = null;
       }
     }
 
     /** Marks the heatmap as out of date; the render loop picks it up. */
     function invalidateHeatmap() {
       needsUpdate = true;
+    }
+
+    /** Resolves with a sun map of the current view, once all its tiles are in. */
+    function completeSunMap() {
+      invalidateHeatmap();
+      return new Promise((resolve, reject) => { waiting = { resolve, reject }; });
     }
 
     scene.postUpdate.addEventListener(updateHeatmap);
@@ -1063,6 +1168,431 @@
       job = null;
       invalidateHeatmap();
     });
+
+    // ==================== PLACE FINDER ====================
+    // Searches the parks and paths on screen for the picnic spots and walks with the most shade (or sun) during the
+    // chosen hours. Reads the sun map back from the GPU as a grid; parks and paths come from places.json (see
+    // extract_places.py). Positions are in grid cells: x to the east, y to the north.
+    const MAX_FINDS = 6;
+    const MIN_WALK = 200;   // metres
+    const MAX_SLOPE = 0.2;  // steepest ground for a picnic
+    const findKind = document.getElementById('findKind');
+    const findLight = document.getElementById('findLight');
+    const findBtn = document.getElementById('findBtn');
+    const findStatus = document.getElementById('findStatus');
+    const findList = document.getElementById('findList');
+    const findCanvas = document.getElementById('findCanvas');
+    let findRoutes = []; // world positions along each find, a single one for a picnic spot
+
+    /**
+     * One doubling step of the ground estimate: the lowest height nearby, allowing for a 40% slope. Trees and buildings
+     * rise more steeply than that, so they drop out.
+     */
+    const GROUND_SHADER = `
+      uniform highp sampler2D source;
+      uniform float stride; // texture coordinates
+      uniform float rise;   // metres the ground may climb over one stride
+      in vec2 v_textureCoordinates;
+      void main() {
+        float ground = 1e4;
+        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+          float height = texture(source, v_textureCoordinates + stride * vec2(x, y)).r;
+          if (height > ${NO_DATA}) ground = min(ground, height + rise * length(vec2(x, y)));
+        }
+        out_FragColor = vec4(ground);
+      }`;
+
+    /** Packs what the search needs into bytes: sun share on the ground, whether it's on screen, and ground height. */
+    const SURVEY_SHADER = `
+      uniform highp sampler2D heights;
+      uniform highp sampler2D ground;
+      uniform highp sampler2D sunMap;
+      uniform mat4 mapToClip;
+      uniform float mapMetres;
+      in vec2 v_textureCoordinates;
+      void main() {
+        float top = texture(heights, v_textureCoordinates).r;
+        float level = texture(ground, v_textureCoordinates).r;
+        // The sun map holds what falls on treetops; the ground under them is in shade.
+        float share = top - level > 2.5 ? 0.0 : texture(sunMap, v_textureCoordinates).r;
+        vec4 clip = mapToClip * vec4((v_textureCoordinates - 0.5) * mapMetres, level, 1.0);
+        bool onScreen = top > ${NO_DATA} && clip.w > 0.0 && all(lessThan(abs(clip.xy), clip.ww));
+        float packed = floor(clamp(level / 2048.0 + 0.5, 0.0, 1.0) * 65535.0);
+        out_FragColor = vec4(share, onScreen, floor(packed / 256.0) / 255.0, mod(packed, 256.0) / 255.0);
+      }`;
+
+    /** Reads a finished sun map back from the GPU as a grid of facts about the ground. */
+    function takeSurvey(map) {
+      const { context } = scene;
+      const cellMetres = map.metres / MAP_SIZE;
+      let ground = map.heights;
+      for (let stride = 1; stride * cellMetres <= 16; stride *= 2) { // sees past objects up to about 60 m wide
+        runShader(GROUND_SHADER, gpu.shade[1], {
+          source: ground, stride: stride / MAP_SIZE, rise: 0.4 * stride * cellMetres
+        });
+        gpu.shade.reverse();
+        [ground] = gpu.shade;
+      }
+      gpu.survey ??= new Cesium.Texture({ context, width: MAP_SIZE, height: MAP_SIZE });
+      runShader(SURVEY_SHADER, gpu.survey, {
+        ground, heights: map.heights, sunMap: map.sun, mapToClip: map.toClip, mapMetres: map.metres
+      });
+      const framebuffer = new Cesium.Framebuffer({ context, colorTextures: [gpu.survey], destroyAttachments: false });
+      const bytes = context.readPixels({ width: MAP_SIZE, height: MAP_SIZE, framebuffer });
+      framebuffer.destroy();
+
+      const height = cell => (bytes[4 * cell + 2] * 256 + bytes[4 * cell + 3]) / 65535 * 2048 - 1024;
+      const cellAt = (x, y) =>
+        x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE ? Math.floor(y) * MAP_SIZE + Math.floor(x) : -1;
+      return {
+        cellMetres,
+        cellAt,
+        height,
+        share: cell => bytes[4 * cell] / 255,
+        onScreen: cell => bytes[4 * cell + 1] > 0,
+        fromDegrees(lon, lat) {
+          const point = Cesium.Cartesian3.fromDegrees(lon, lat, map.altitude);
+          const { x, y } = Cesium.Matrix4.multiplyByPoint(map.fromWorld, point, point);
+          return { x: x / cellMetres + MAP_SIZE / 2, y: y / cellMetres + MAP_SIZE / 2 };
+        },
+        toWorld({ x, y }) { // 2 m above the ground
+          const point = new Cesium.Cartesian3(
+            (x - MAP_SIZE / 2) * cellMetres, (y - MAP_SIZE / 2) * cellMetres, height(cellAt(x, y)) + 2);
+          return Cesium.Matrix4.multiplyByPoint(map.toWorld, point, point);
+        }
+      };
+    }
+
+    let placesFile = null;
+
+    /** Loads places.json once. A failed load is retried on the next search. */
+    function loadPlaces() {
+      placesFile ??= fetch('places.json').then(response => {
+        if (!response.ok) throw new Error(`places.json: HTTP ${response.status}`);
+        return response.json();
+      }).catch(error => {
+        placesFile = null;
+        throw error;
+      });
+      return placesFile;
+    }
+
+    /** Converts the places that touch the map to grid positions. `key` tells whether two paths share a point. */
+    function placesOnMap(places, survey) {
+      const decode = line => {
+        const points = [];
+        for (let i = 0, lon = 0, lat = 0; i < line.length; i += 2) {
+          lon += line[i];
+          lat += line[i + 1];
+          points.push({ ...survey.fromDegrees(lon / 1e5, lat / 1e5), key: lon * 1e7 + lat });
+        }
+        return points;
+      };
+      const touches = points => ['x', 'y'].every(axis =>
+        points.some(point => point[axis] > 0) && points.some(point => point[axis] < MAP_SIZE));
+      return {
+        parks: places.parks.map(([name, rings]) => ({ name, rings: rings.map(decode).filter(touches) }))
+          .filter(park => park.rings.length),
+        blocked: places.blocked.map(decode).filter(touches),
+        tables: decode(places.tables),
+        paths: places.paths.map(([name, line]) => ({ name, points: decode(line) })).filter(path => touches(path.points))
+      };
+    }
+
+    /** Averages a grid over squares reaching the given number of cells to each side. */
+    function blur(grid, reach) {
+      // Averages along rows and swaps rows with columns, so running it twice covers both directions
+      const pass = source => {
+        const result = new Float32Array(source.length);
+        for (let row = 0; row < MAP_SIZE; row++) {
+          const line = source.subarray(row * MAP_SIZE, (row + 1) * MAP_SIZE);
+          let sum = 0;
+          for (let i = -reach; i < MAP_SIZE; i++) {
+            sum += (line[i + reach] ?? 0) - (line[i - reach - 1] ?? 0);
+            if (i >= 0) result[i * MAP_SIZE + row] = sum / (2 * reach + 1);
+          }
+        }
+        return result;
+      };
+      return pass(pass(grid));
+    }
+
+    const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+    /** Finds the best places to sit in parks. `liking` rates a sun share from 0 to 1. */
+    function findPicnics({ parks, blocked, tables, paths }, survey, liking) {
+      const { cellMetres, cellAt, height } = survey;
+      const cells = metres => Math.max(1, Math.round(metres / cellMetres));
+
+      // Paint the ground open to picnics: parks and picnic tables' surroundings, minus buildings, water, pitches...
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = MAP_SIZE;
+      const paint = canvas.getContext('2d', { willReadFrequently: true });
+      const outline = rings => {
+        const path = new Path2D();
+        for (const ring of rings) {
+          for (const { x, y } of ring) path.lineTo(x, y);
+          path.closePath();
+        }
+        return path;
+      };
+      for (const park of parks) paint.fill(park.outline = outline(park.rings), 'evenodd');
+      for (const { x, y } of tables) paint.fillRect(x - cells(8), y - cells(8), cells(16), cells(16));
+      paint.globalCompositeOperation = 'destination-out';
+      paint.lineWidth = cells(4); // keep a little distance
+      for (const ring of blocked) {
+        const path = outline([ring]);
+        paint.fill(path);
+        paint.stroke(path);
+      }
+      const open = paint.getImageData(0, 0, MAP_SIZE, MAP_SIZE).data;
+
+      const room = new Float32Array(MAP_SIZE ** 2), liked = new Float32Array(MAP_SIZE ** 2);
+      const span = cells(10);
+      for (let y = span; y < MAP_SIZE - span; y++) for (let x = span; x < MAP_SIZE - span; x++) {
+        const cell = cellAt(x, y);
+        if (open[4 * cell + 3] < 128 || !survey.onScreen(cell)) continue;
+        const slope = Math.hypot(height(cell + span) - height(cell - span),
+          height(cell + span * MAP_SIZE) - height(cell - span * MAP_SIZE)) / (2 * span * cellMetres);
+        if (slope > MAX_SLOPE) continue;
+        room[cell] = 1;
+        liked[cell] = liking(survey.share(cell));
+      }
+
+      // Rate each spot by a blanket's surroundings first, and by the wider lawn to settle ties
+      const blanket = blur(liked, cells(4)), lawn = blur(liked, cells(20)), blanketRoom = blur(room, cells(4));
+      const rating = blanket.map((value, i) => value < 0.5 ? 0 : 0.7 * value + 0.3 * lawn[i]);
+      const finds = [];
+      const apart = Math.round(MAP_SIZE / 15);
+      while (finds.length < MAX_FINDS) {
+        const best = rating.reduce((best, value, i) => value > rating[best] ? i : best, 0);
+        if (!rating[best]) break;
+        const spot = { x: best % MAP_SIZE + 0.5, y: Math.floor(best / MAP_SIZE) + 0.5 };
+        const park = parks.find(({ name, outline }) => name && paint.isPointInPath(outline, spot.x, spot.y, 'evenodd'));
+        const hasTable = tables.some(table => distance(table, spot) < cells(40));
+        finds.push({
+          name: park?.name ?? 'Green space',
+          facts: `near ${nearestName(paths, spot)}${hasTable ? ' · picnic table nearby' : ''}`,
+          quality: blanket[best] / blanketRoom[best],
+          route: [spot]
+        });
+        for (let y = Math.max(0, Math.floor(spot.y) - apart); y < Math.min(MAP_SIZE, spot.y + apart); y++) {
+          rating.fill(0, y * MAP_SIZE + Math.max(0, Math.floor(spot.x) - apart),
+            y * MAP_SIZE + Math.min(MAP_SIZE, Math.floor(spot.x) + apart));
+        }
+      }
+      return finds;
+    }
+
+    /** The name of the named path closest to a spot. */
+    function nearestName(paths, spot) {
+      let nearest = { name: 'an unnamed path', gap: Infinity };
+      for (const { name, points } of paths) {
+        const gap = name ? Math.min(...points.map(point => distance(point, spot))) : Infinity;
+        if (gap < nearest.gap) nearest = { name, gap };
+      }
+      return nearest.name;
+    }
+
+    /** Cuts paths into blocks between junctions, and measures how much of each block is to our liking. */
+    function cutBlocks(paths, survey, liking) {
+      const { cellMetres, cellAt } = survey;
+      const uses = new Map(); // points used twice, or at the end of a path, are junctions
+      for (const { points } of paths) {
+        for (const { key } of [...points, points[0], points.at(-1)]) uses.set(key, (uses.get(key) ?? 0) + 1);
+      }
+      const blocks = [];
+      for (const { name, points } of paths) {
+        let block = null;
+        points.forEach((point, i) => {
+          if (block) {
+            const previous = points[i - 1];
+            const metres = distance(previous, point) * cellMetres;
+            const steps = Math.ceil(metres / 2) || 1;
+            for (let step = 0; step < steps; step++) {
+              const t = (step + 0.5) / steps;
+              const spot = { x: previous.x + t * (point.x - previous.x), y: previous.y + t * (point.y - previous.y) };
+              const cell = cellAt(spot.x, spot.y);
+              block.onScreen &&= survey.onScreen(cell);
+              block.liked += liking(survey.share(cell)) * metres / steps;
+              block.route.push(spot);
+            }
+            block.metres += metres;
+          }
+          if (uses.get(point.key) > 1) {
+            if (block?.onScreen) blocks.push({ ...block, to: point.key });
+            block = { name, from: point.key, metres: 0, liked: 0, route: [], onScreen: true };
+          }
+        });
+      }
+      return blocks;
+    }
+
+    /** The direct route from a junction to the junction farthest from it. `links` lists the blocks at each junction. */
+    function farthestRoute(links, start) {
+      const reached = new Map([[start, { metres: 0 }]]);
+      const queue = [start];
+      for (const junction of queue) { // grows while looping
+        for (const block of links.get(junction)) {
+          const next = block.from === junction ? block.to : block.from;
+          const metres = reached.get(junction).metres + block.metres;
+          if (metres >= (reached.get(next)?.metres ?? Infinity)) continue;
+          reached.set(next, { metres, block, junction });
+          queue.push(next);
+        }
+      }
+      const [end] = [...reached].reduce((a, b) => b[1].metres > a[1].metres ? b : a);
+      const blocks = [];
+      for (let at = end; at !== start; at = reached.get(at).junction) {
+        const { block } = reached.get(at);
+        blocks.unshift(block.to === at ? block : { ...block, route: block.route.toReversed() });
+      }
+      return { end, blocks, reached, metres: reached.get(end).metres };
+    }
+
+    /** Finds the longest walks along paths to our liking, relaxing the demands until there are enough. */
+    function findWalks({ paths }, survey, liking) {
+      let blocks = cutBlocks(paths, survey, liking);
+      const finds = [];
+      for (const demand of [0.85, 0.7, 0.55, 0.4, 0.25]) {
+        while (finds.length < MAX_FINDS) {
+          const links = new Map();
+          const link = block => {
+            for (const end of [block.from, block.to]) links.set(end, [...links.get(end) ?? [], block]);
+          };
+          const isGood = block => block.liked >= demand * block.metres;
+          blocks.filter(isGood).forEach(link);
+          // Allow short gaps, such as crossings, between two good blocks
+          blocks.filter(block => !isGood(block) && block.metres < 25 && links.has(block.from) && links.has(block.to))
+            .forEach(link);
+
+          // In each connected network, the farthest point from anywhere is one end of its longest direct route
+          let walk = { metres: 0 };
+          const seen = new Set();
+          for (const junction of links.keys()) {
+            if (seen.has(junction)) continue;
+            const { end, reached } = farthestRoute(links, junction);
+            for (const key of reached.keys()) seen.add(key);
+            const route = farthestRoute(links, end);
+            if (route.metres > walk.metres) walk = route;
+          }
+          if (walk.metres < MIN_WALK) break;
+
+          const route = walk.blocks.flatMap(block => block.route);
+          const names = {};
+          for (const { name, metres } of walk.blocks) if (name) names[name] = (names[name] ?? 0) + metres;
+          finds.push({
+            name: Object.keys(names).sort((a, b) => names[b] - names[a]).slice(0, 2).join(' · ') || 'Unnamed paths',
+            facts: walk.metres < 1000 ? `${Math.round(walk.metres / 10) * 10} m` : `${(walk.metres / 1000).toFixed(1)} km`,
+            quality: walk.blocks.reduce((sum, block) => sum + block.liked, 0) / walk.metres,
+            route
+          });
+          // Drop this walk's blocks and those alongside it, such as the opposite sidewalk
+          const near = 30 / survey.cellMetres;
+          blocks = blocks.filter(block => {
+            const middle = block.route[block.route.length >> 1];
+            return !walk.blocks.some(({ from, to }) => from === block.from && to === block.to) &&
+              !route.some(spot => distance(spot, middle) < near);
+          });
+        }
+      }
+      return finds.sort((a, b) => b.quality - a.quality);
+    }
+
+    /** Draws the finds on a canvas over the 3D view, where the heatmap doesn't tint them. Runs every frame. */
+    function drawFinds() {
+      findCanvas.hidden = !findRoutes.length;
+      if (findCanvas.hidden) return;
+      const { clientWidth, clientHeight } = viewer.canvas;
+      findCanvas.width = clientWidth * devicePixelRatio; // also clears it
+      findCanvas.height = clientHeight * devicePixelRatio;
+      const paint = findCanvas.getContext('2d');
+      paint.scale(devicePixelRatio, devicePixelRatio);
+      paint.lineCap = paint.lineJoin = 'round';
+      paint.textAlign = 'center';
+      paint.textBaseline = 'middle';
+      paint.font = 'bold 14px sans-serif';
+      const toScreen = position => Cesium.SceneTransforms.worldToWindowCoordinates(scene, position);
+      const stroke = (path, color, width) => {
+        paint.strokeStyle = color;
+        paint.lineWidth = width;
+        paint.stroke(path);
+      };
+
+      for (const route of findRoutes) {
+        const line = new Path2D();
+        let drawing = false;
+        for (const point of route.map(toScreen)) { // undefined behind the camera
+          if (point) line[drawing ? 'lineTo' : 'moveTo'](point.x, point.y);
+          drawing = !!point;
+        }
+        stroke(line, 'white', 7);
+        stroke(line, '#0078d4', 4);
+      }
+      findRoutes.forEach((route, i) => {
+        const point = toScreen(route[route.length >> 1]);
+        if (!point) return;
+        const pin = new Path2D();
+        pin.arc(point.x, point.y - 24, 13, 0.75 * Math.PI, 0.25 * Math.PI);
+        pin.lineTo(point.x, point.y);
+        pin.closePath();
+        stroke(pin, 'white', 4);
+        paint.fillStyle = '#0078d4';
+        paint.fill(pin);
+        paint.fillStyle = 'white';
+        paint.fillText(i + 1, point.x, point.y - 23);
+      });
+    }
+
+    /** Lists the finds and marks them on the 3D view. */
+    function showFinds(finds, survey, light) {
+      findRoutes = finds.map(({ route }) => route.map(survey.toWorld));
+      finds.forEach(({ name, facts, quality }, i) => {
+        const button = document.createElement('button');
+        const small = document.createElement('small');
+        small.textContent = `${Math.round(quality * 100)}% ${light} · ${facts}`;
+        button.append(`${i + 1}. ${name}`, small);
+        button.addEventListener('click', () => {
+          const sphere = Cesium.BoundingSphere.fromPoints(findRoutes[i]);
+          viewer.camera.flyToBoundingSphere(sphere, {
+            duration: 1.5,
+            offset: new Cesium.HeadingPitchRange(viewer.camera.heading, Cesium.Math.toRadians(-50), Math.max(250, 3 * sphere.radius))
+          });
+          controls.classList.add('minimized'); // uncovers the view on mobile
+        });
+        findList.append(button);
+      });
+      findList.scrollIntoView({ block: 'nearest' });
+    }
+
+    /** Runs the search for the current view and settings. */
+    async function findPlaces() {
+      const light = findLight.value;
+      const what = findKind.selectedOptions[0].text.toLowerCase();
+      const when = `${dateInput.value}, ${analysisStart.value}:00–${analysisEnd.value}:00`;
+      findBtn.disabled = true;
+      findList.replaceChildren();
+      findRoutes = [];
+      findStatus.textContent = 'Measuring sun and shade…';
+      try {
+        const [places, map] = await Promise.all([loadPlaces(), completeSunMap()]);
+        const survey = takeSurvey(map);
+        const find = findKind.value === 'picnic' ? findPicnics : findWalks;
+        const finds = find(placesOnMap(places, survey), survey, share => light === 'sun' ? share : 1 - share);
+        showFinds(finds, survey, light);
+        findStatus.textContent = finds.length
+          ? `Best ${what} in the ${light}, ${when}`
+          : `No ${what} in the ${light} in view, ${when}. Try another area or other hours.`;
+      } catch (error) {
+        console.error('Place search failed:', error);
+        findStatus.textContent = `Search failed: ${error.message}`;
+      } finally {
+        findBtn.disabled = false;
+      }
+    }
+
+    findBtn.addEventListener('click', findPlaces);
+    scene.postRender.addEventListener(drawFinds);
 
     // ==================== WEATHER DATA ====================
 
@@ -1251,8 +1781,11 @@
     fetchWeather().then(updateWeatherDisplay);
 
     // ==================== MOBILE PANEL TOGGLE ====================
-    document.getElementById('panelToggle').addEventListener('click', () => {
-      document.getElementById('controls').classList.toggle('collapsed');
+    const controls = document.getElementById('controls');
+    controls.addEventListener('click', ({ target }) => {
+      if (!target.matches('#panelToggle, h3')) return;
+      if (controls.classList.contains('minimized')) controls.classList.remove('minimized');
+      else controls.classList.toggle('collapsed');
     });
   </script>
 </body>
