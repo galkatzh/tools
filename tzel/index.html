@@ -270,6 +270,36 @@
       cursor: pointer;
     }
 
+    #findList button[aria-current="true"] {
+      border-color: #1084d8;
+    }
+
+    #pickHint:not([hidden]) {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1001;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: rgba(38, 38, 38, 0.95);
+      color: white;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+
+    #pickCancel {
+      padding: 6px 10px;
+      background: #444;
+      border: 1px solid #666;
+      border-radius: 4px;
+      color: white;
+      cursor: pointer;
+    }
+
     #findList button:hover {
       background: #444;
     }
@@ -454,6 +484,7 @@
 <body>
   <div id="cesiumContainer"></div>
   <canvas id="findCanvas" hidden></canvas>
+  <div id="pickHint" hidden><span id="pickText"></span><button id="pickCancel">Cancel</button></div>
 
   <div id="controls" class="collapsed">
     <button id="panelToggle" aria-label="Toggle panel"></button>
@@ -526,6 +557,7 @@
         <select id="findKind">
           <option value="picnic">Picnic spots</option>
           <option value="walk">Walking paths</option>
+          <option value="route">Way from A to B</option>
         </select>
       </div>
       <div class="control-group">
@@ -536,8 +568,8 @@
         </select>
       </div>
     </div>
-    <button id="findBtn">Find in View</button>
-    <div id="findStatus">Searches the area on screen, for the hours above.</div>
+    <button id="findBtn"></button>
+    <div id="findStatus"></div>
     <div id="findList"></div>
     <div class="weather-source">
       Parks and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors
@@ -833,6 +865,7 @@
     // Steps 1-3 use Cesium's private renderer API (View, ComputeEngine, Texture): re-test when upgrading Cesium.
     const MAP_SIZE = 1024; // texels per side, a power of 2
     const STEP_MINUTES = 10;
+    const MAX_METRES = 5000; // largest area to map
     const CAMERA_HEIGHT = 3000; // metres of the top-down camera above the centre of the view
     const NO_DATA = '-5000.0';  // heights below this mean the 3D model has nothing there
 
@@ -932,7 +965,7 @@
     let shown = null;          // the finished map on screen: its textures, size and placement (see placeMap)
     let job = null;            // the map being computed: { map, groups, done }
     let needsUpdate = false;
-    let waiting = null;        // the promise callbacks of a place search in need of a complete map
+    let waiting = null;        // a search in need of a complete map: { request, resolve, reject }
     const lastView = new Cesium.Matrix4(); // the camera's view matrix when it last came to rest
 
     /** Allocates the GPU resources of the heatmap. */
@@ -995,9 +1028,17 @@
       throw new Error('No ground in view. Point the camera at the city.');
     }
 
-    /** Points the top-down camera at the area in view and sets the map's placement to match. */
-    function placeMap(map) {
+    /** The square to map for the current view. */
+    function areaInView() {
       const centre = pickViewCentre();
+      return {
+        centre,
+        metres: Cesium.Math.clamp(3 * Cesium.Cartesian3.distance(viewer.camera.positionWC, centre), 200, MAX_METRES)
+      };
+    }
+
+    /** Points the top-down camera at an area and sets the map's placement to match. */
+    function placeMap(map, { centre, metres }) {
       const toWorld = Cesium.Transforms.eastNorthUpToFixedFrame(centre);
       const axis = i => Cesium.Cartesian3.fromCartesian4(Cesium.Matrix4.getColumn(toWorld, i, new Cesium.Cartesian4()));
       const { camera } = gpu.view;
@@ -1007,7 +1048,7 @@
       map.toClip = Cesium.Matrix4.multiply(viewer.camera.viewMatrix, toWorld, new Cesium.Matrix4());
       Cesium.Matrix4.multiply(viewer.camera.frustum.projectionMatrix, map.toClip, map.toClip);
       map.altitude = Cesium.Cartographic.fromCartesian(centre).height;
-      map.metres = Cesium.Math.clamp(3 * Cesium.Cartesian3.distance(viewer.camera.positionWC, centre), 200, 5000);
+      map.metres = metres;
       camera.position = Cesium.Matrix4.multiplyByPoint(
         toWorld, new Cesium.Cartesian3(0, 0, CAMERA_HEIGHT), new Cesium.Cartesian3());
       camera.right = axis(0);
@@ -1058,14 +1099,17 @@
       for (const tileset of tilesets) tileset.updateForPass(scene.frameState, pass);
     }
 
-    /** Starts computing a new map for the current view, date and hours. */
+    /** Starts computing a new map: the one a search asked for, or else of the current view and hours. */
     function startJob() {
-      const start = parseInt(analysisStart.value) * 60;
-      const end = parseInt(analysisEnd.value) * 60;
+      const {
+        area = areaInView(),
+        start = parseInt(analysisStart.value) * 60,
+        end = parseInt(analysisEnd.value) * 60
+      } = waiting?.request ?? {};
       if (!(start < end)) throw new Error('"From" must be earlier than "To".');
 
       const map = gpu.nextMap;
-      placeMap(map);
+      placeMap(map, area);
       renderHeights(map);
       runShader('void main() { out_FragColor = vec4(0.0); }', map.sun);
 
@@ -1147,10 +1191,13 @@
       needsUpdate = true;
     }
 
-    /** Resolves with a sun map of the current view, once all its tiles are in. */
-    function completeSunMap() {
+    /**
+     * Resolves with a sun map once all its tiles are in. `request` may set an `area` and the `start` and `end` minutes;
+     * the default is what the heatmap shows. Use the map right away: later updates overwrite it.
+     */
+    function completeSunMap(request) {
       invalidateHeatmap();
-      return new Promise((resolve, reject) => { waiting = { resolve, reject }; });
+      return new Promise((resolve, reject) => { waiting = { request, resolve, reject }; });
     }
 
     scene.postUpdate.addEventListener(updateHeatmap);
@@ -1171,10 +1218,14 @@
 
     // ==================== PLACE FINDER ====================
     // Searches the parks and paths on screen for the picnic spots and walks with the most shade (or sun) during the
-    // chosen hours. Reads the sun map back from the GPU as a grid; parks and paths come from places.json (see
-    // extract_places.py). Positions are in grid cells: x to the east, y to the north.
+    // chosen hours, or finds the way between two points for a walk that starts at the time on the slider. Reads the sun
+    // map back from the GPU as a grid; parks and paths come from places.json (see extract_places.py). Positions are in
+    // grid cells: x to the east, y to the north.
     const MAX_FINDS = 6;
     const MIN_WALK = 200;   // metres
+    const MAX_ROUTE = 3500; // metres between A and B
+    const WALKING_PACE = 80; // metres per minute
+    const UNDERGROUND = 2;  // kind of path in places.json; 0 is worth suggesting as a walk, 1 only joins up routes
     const MAX_SLOPE = 0.2;  // steepest ground for a picnic
     const findKind = document.getElementById('findKind');
     const findLight = document.getElementById('findLight');
@@ -1182,7 +1233,9 @@
     const findStatus = document.getElementById('findStatus');
     const findList = document.getElementById('findList');
     const findCanvas = document.getElementById('findCanvas');
-    let findRoutes = []; // world positions along each find, a single one for a picnic spot
+    let findLines = [];   // world positions along each find, a single one for a picnic spot
+    let findPins = [];    // { position, label, find }, with the index of the find it belongs to, if any
+    let findFocus = null; // index of the find to highlight; null for all
 
     /**
      * One doubling step of the ground estimate: the lowest height nearby, allowing for a 40% slope. Trees and buildings
@@ -1202,7 +1255,7 @@
         out_FragColor = vec4(ground);
       }`;
 
-    /** Packs what the search needs into bytes: sun share on the ground, whether it's on screen, and ground height. */
+    /** Packs what a search needs into bytes: sun share on the ground, 1 on screen or 0.5 off it, and ground height. */
     const SURVEY_SHADER = `
       uniform highp sampler2D heights;
       uniform highp sampler2D ground;
@@ -1216,9 +1269,10 @@
         // The sun map holds what falls on treetops; the ground under them is in shade.
         float share = top - level > 2.5 ? 0.0 : texture(sunMap, v_textureCoordinates).r;
         vec4 clip = mapToClip * vec4((v_textureCoordinates - 0.5) * mapMetres, level, 1.0);
-        bool onScreen = top > ${NO_DATA} && clip.w > 0.0 && all(lessThan(abs(clip.xy), clip.ww));
+        bool onScreen = clip.w > 0.0 && all(lessThan(abs(clip.xy), clip.ww));
+        float presence = top < ${NO_DATA} ? 0.0 : onScreen ? 1.0 : 0.5;
         float packed = floor(clamp(level / 2048.0 + 0.5, 0.0, 1.0) * 65535.0);
-        out_FragColor = vec4(share, onScreen, floor(packed / 256.0) / 255.0, mod(packed, 256.0) / 255.0);
+        out_FragColor = vec4(share, presence, floor(packed / 256.0) / 255.0, mod(packed, 256.0) / 255.0);
       }`;
 
     /** Reads a finished sun map back from the GPU as a grid of facts about the ground. */
@@ -1249,10 +1303,13 @@
         cellAt,
         height,
         share: cell => bytes[4 * cell] / 255,
-        onScreen: cell => bytes[4 * cell + 1] > 0,
+        inModel: cell => bytes[4 * cell + 1] > 0,
+        onScreen: cell => bytes[4 * cell + 1] === 255,
         fromDegrees(lon, lat) {
-          const point = Cesium.Cartesian3.fromDegrees(lon, lat, map.altitude);
-          const { x, y } = Cesium.Matrix4.multiplyByPoint(map.fromWorld, point, point);
+          return this.fromWorld(Cesium.Cartesian3.fromDegrees(lon, lat, map.altitude));
+        },
+        fromWorld(position) {
+          const { x, y } = Cesium.Matrix4.multiplyByPoint(map.fromWorld, position, new Cesium.Cartesian3());
           return { x: x / cellMetres + MAP_SIZE / 2, y: y / cellMetres + MAP_SIZE / 2 };
         },
         toWorld({ x, y }) { // 2 m above the ground
@@ -1295,7 +1352,8 @@
           .filter(park => park.rings.length),
         blocked: places.blocked.map(decode).filter(touches),
         tables: decode(places.tables),
-        paths: places.paths.map(([name, line]) => ({ name, points: decode(line) })).filter(path => touches(path.points))
+        paths: places.paths.map(([kind, name, line]) => ({ kind, name, points: decode(line) }))
+          .filter(path => touches(path.points))
       };
     }
 
@@ -1318,9 +1376,10 @@
     }
 
     const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const between = (a, b, t) => ({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
 
     /** Finds the best places to sit in parks. `liking` rates a sun share from 0 to 1. */
-    function findPicnics({ parks, blocked, tables, paths }, survey, liking) {
+    function findPicnics({ parks, blocked, tables, paths }, survey, { liking }) {
       const { cellMetres, cellAt, height } = survey;
       const cells = metres => Math.max(1, Math.round(metres / cellMetres));
 
@@ -1394,15 +1453,18 @@
       return nearest.name;
     }
 
-    /** Cuts paths into blocks between junctions, and measures how much of each block is to our liking. */
-    function cutBlocks(paths, survey, liking) {
+    /**
+     * Cuts paths into blocks between junctions, and measures how much of each block is to our liking. Leaves out blocks
+     * that aren't entirely on cells that pass `isInside`.
+     */
+    function cutBlocks(paths, survey, liking, isInside) {
       const { cellMetres, cellAt } = survey;
       const uses = new Map(); // points used twice, or at the end of a path, are junctions
       for (const { points } of paths) {
         for (const { key } of [...points, points[0], points.at(-1)]) uses.set(key, (uses.get(key) ?? 0) + 1);
       }
       const blocks = [];
-      for (const { name, points } of paths) {
+      for (const { kind, name, points } of paths) {
         let block = null;
         points.forEach((point, i) => {
           if (block) {
@@ -1410,98 +1472,178 @@
             const metres = distance(previous, point) * cellMetres;
             const steps = Math.ceil(metres / 2) || 1;
             for (let step = 0; step < steps; step++) {
-              const t = (step + 0.5) / steps;
-              const spot = { x: previous.x + t * (point.x - previous.x), y: previous.y + t * (point.y - previous.y) };
+              const spot = between(previous, point, (step + 0.5) / steps);
               const cell = cellAt(spot.x, spot.y);
-              block.onScreen &&= survey.onScreen(cell);
-              block.liked += liking(survey.share(cell)) * metres / steps;
+              block.isInside &&= isInside(cell);
+              block.liked += liking(kind === UNDERGROUND ? 0 : survey.share(cell)) * metres / steps;
               block.route.push(spot);
             }
             block.metres += metres;
           }
-          if (uses.get(point.key) > 1) {
-            if (block?.onScreen) blocks.push({ ...block, to: point.key });
-            block = { name, from: point.key, metres: 0, liked: 0, route: [], onScreen: true };
+          if (uses.get(point.key) > 1 || point.isStop) {
+            if (block?.isInside) blocks.push({ ...block, to: point.key });
+            block = { name, from: point.key, metres: 0, liked: 0, route: [], isInside: true };
           }
         });
       }
       return blocks;
     }
 
-    /** The direct route from a junction to the junction farthest from it. `links` lists the blocks at each junction. */
-    function farthestRoute(links, start) {
-      const reached = new Map([[start, { metres: 0 }]]);
+    /** Adds a block to `links`, which lists the blocks at each junction. */
+    function linkBlock(links, block) {
+      for (const end of [block.from, block.to]) links.set(end, [...links.get(end) ?? [], block]);
+    }
+
+    /** Finds the cheapest way from a junction to every other one. Returns the last step of each: { cost, block, junction }. */
+    function cheapestWays(links, start, cost) {
+      const reached = new Map([[start, { cost: 0 }]]);
       const queue = [start];
       for (const junction of queue) { // grows while looping
-        for (const block of links.get(junction)) {
+        for (const block of links.get(junction) ?? []) {
           const next = block.from === junction ? block.to : block.from;
-          const metres = reached.get(junction).metres + block.metres;
-          if (metres >= (reached.get(next)?.metres ?? Infinity)) continue;
-          reached.set(next, { metres, block, junction });
+          const total = reached.get(junction).cost + cost(block);
+          if (total >= (reached.get(next)?.cost ?? Infinity)) continue;
+          reached.set(next, { cost: total, block, junction });
           queue.push(next);
         }
       }
-      const [end] = [...reached].reduce((a, b) => b[1].metres > a[1].metres ? b : a);
+      return reached;
+    }
+
+    /** Follows the cheapest way back from a junction, and sums up the walk there. */
+    function walkTo(end, reached) {
       const blocks = [];
-      for (let at = end; at !== start; at = reached.get(at).junction) {
-        const { block } = reached.get(at);
+      for (let at = end, step = reached.get(at); step.block; at = step.junction, step = reached.get(at)) {
+        const { block } = step;
         blocks.unshift(block.to === at ? block : { ...block, route: block.route.toReversed() });
       }
-      return { end, blocks, reached, metres: reached.get(end).metres };
+      const total = key => blocks.reduce((sum, block) => sum + block[key], 0);
+      const metres = total('metres');
+      const lengths = {};
+      for (const block of blocks) if (block.name) lengths[block.name] = (lengths[block.name] ?? 0) + block.metres;
+      return {
+        blocks,
+        metres,
+        quality: total('liked') / metres,
+        route: blocks.flatMap(block => block.route),
+        name: Object.keys(lengths).sort((a, b) => lengths[b] - lengths[a]).slice(0, 2).join(' · ') || 'unnamed paths',
+        facts: `${metres < 1000 ? `${Math.round(metres / 10) * 10} m` : `${(metres / 1000).toFixed(1)} km`
+          } · ${Math.ceil(metres / WALKING_PACE)} min`
+      };
     }
 
     /** Finds the longest walks along paths to our liking, relaxing the demands until there are enough. */
-    function findWalks({ paths }, survey, liking) {
-      let blocks = cutBlocks(paths, survey, liking);
+    function findWalks({ paths }, survey, { liking }) {
+      let blocks = cutBlocks(paths.filter(path => path.kind === 0), survey, liking, survey.onScreen);
       const finds = [];
       for (const demand of [0.85, 0.7, 0.55, 0.4, 0.25]) {
         while (finds.length < MAX_FINDS) {
           const links = new Map();
-          const link = block => {
-            for (const end of [block.from, block.to]) links.set(end, [...links.get(end) ?? [], block]);
-          };
           const isGood = block => block.liked >= demand * block.metres;
-          blocks.filter(isGood).forEach(link);
+          for (const block of blocks) if (isGood(block)) linkBlock(links, block);
           // Allow short gaps, such as crossings, between two good blocks
           blocks.filter(block => !isGood(block) && block.metres < 25 && links.has(block.from) && links.has(block.to))
-            .forEach(link);
+            .forEach(block => linkBlock(links, block));
 
           // In each connected network, the farthest point from anywhere is one end of its longest direct route
-          let walk = { metres: 0 };
+          let longest = { cost: 0 };
           const seen = new Set();
+          const farthest = start => {
+            const reached = cheapestWays(links, start, block => block.metres);
+            const [end, { cost }] = [...reached].reduce((a, b) => b[1].cost > a[1].cost ? b : a);
+            return { end, cost, reached };
+          };
           for (const junction of links.keys()) {
             if (seen.has(junction)) continue;
-            const { end, reached } = farthestRoute(links, junction);
+            const { end, reached } = farthest(junction);
             for (const key of reached.keys()) seen.add(key);
-            const route = farthestRoute(links, end);
-            if (route.metres > walk.metres) walk = route;
+            const way = farthest(end);
+            if (way.cost > longest.cost) longest = way;
           }
-          if (walk.metres < MIN_WALK) break;
+          if (longest.cost < MIN_WALK) break;
 
-          const route = walk.blocks.flatMap(block => block.route);
-          const names = {};
-          for (const { name, metres } of walk.blocks) if (name) names[name] = (names[name] ?? 0) + metres;
-          finds.push({
-            name: Object.keys(names).sort((a, b) => names[b] - names[a]).slice(0, 2).join(' · ') || 'Unnamed paths',
-            facts: walk.metres < 1000 ? `${Math.round(walk.metres / 10) * 10} m` : `${(walk.metres / 1000).toFixed(1)} km`,
-            quality: walk.blocks.reduce((sum, block) => sum + block.liked, 0) / walk.metres,
-            route
-          });
+          const walk = walkTo(longest.end, longest.reached);
+          finds.push(walk);
           // Drop this walk's blocks and those alongside it, such as the opposite sidewalk
           const near = 30 / survey.cellMetres;
           blocks = blocks.filter(block => {
             const middle = block.route[block.route.length >> 1];
             return !walk.blocks.some(({ from, to }) => from === block.from && to === block.to) &&
-              !route.some(spot => distance(spot, middle) < near);
+              !walk.route.some(spot => distance(spot, middle) < near);
           });
         }
       }
       return finds.sort((a, b) => b.quality - a.quality);
     }
 
+    /** The largest set of paths that connect to each other. */
+    function mainNetwork(paths) {
+      const pathsAt = new Map();
+      for (const path of paths) for (const { key } of path.points) pathsAt.set(key, [...pathsAt.get(key) ?? [], path]);
+      let largest = [];
+      const seen = new Set();
+      for (const start of paths) {
+        if (seen.has(start)) continue;
+        seen.add(start);
+        const network = [start];
+        for (const { points } of network) { // grows while looping
+          for (const { key } of points) for (const path of pathsAt.get(key)) {
+            if (seen.has(path)) continue;
+            seen.add(path);
+            network.push(path);
+          }
+        }
+        if (network.length > largest.length) largest = network;
+      }
+      return largest;
+    }
+
+    /** Adds a junction to the paths, at the place closest to a spot, and returns its key. */
+    function addStop(paths, spot) {
+      let nearest = { gap: Infinity };
+      for (const { points } of paths) {
+        for (let i = 1; i < points.length; i++) {
+          const [a, b] = [points[i - 1], points[i]];
+          const along = ((spot.x - a.x) * (b.x - a.x) + (spot.y - a.y) * (b.y - a.y)) / distance(a, b) ** 2 || 0;
+          const point = between(a, b, Cesium.Math.clamp(along, 0, 1));
+          const gap = distance(point, spot);
+          if (gap < nearest.gap) nearest = { gap, points, i, point };
+        }
+      }
+      const key = Symbol('stop');
+      nearest.points.splice(nearest.i, 0, { ...nearest.point, key, isStop: true });
+      return key;
+    }
+
+    /** Finds the way between two stops that is most to our liking, the shortest one, and a compromise. */
+    function findRoutes({ paths }, survey, { light, liking, stops }) {
+      const network = mainNetwork(paths);
+      const [start, end] = stops.map((stop, i) => {
+        const spot = survey.fromWorld(stop);
+        if (!survey.inModel(survey.cellAt(spot.x, spot.y))) throw new Error(`${'AB'[i]} is outside the 3D model.`);
+        return addStop(network, spot);
+      });
+      const links = new Map();
+      for (const block of cutBlocks(network, survey, liking, survey.inModel)) linkBlock(links, block);
+
+      const finds = [];
+      // `aversion` is how many extra metres one would walk to avoid a metre of the wrong light
+      for (const [name, aversion] of [[light === 'sun' ? 'Sunniest' : 'Shadiest', 4], ['Shortest', 0], ['Balanced', 1]]) {
+        const reached = cheapestWays(links, start, block => block.metres + aversion * (block.metres - block.liked));
+        if (!reached.has(end)) throw new Error('no connected path between A and B inside the 3D model.');
+        const walk = walkTo(end, reached);
+        const twin = finds.find(find => Math.abs(find.metres - walk.metres) < 1);
+        if (!twin) finds.push({ ...walk, name, facts: `${walk.facts} · via ${walk.name}` });
+        else if (name === 'Shortest') twin.name += ' and shortest';
+      }
+      finds.sort((a, b) => b.quality - a.quality);
+      // The ways partly overlap, so spread their pins
+      return finds.map((find, i) => ({ ...find, pinAt: (i + 1) / (finds.length + 1) }));
+    }
+
     /** Draws the finds on a canvas over the 3D view, where the heatmap doesn't tint them. Runs every frame. */
     function drawFinds() {
-      findCanvas.hidden = !findRoutes.length;
+      findCanvas.hidden = !findPins.length;
       if (findCanvas.hidden) return;
       const { clientWidth, clientHeight } = viewer.canvas;
       findCanvas.width = clientWidth * devicePixelRatio; // also clears it
@@ -1519,44 +1661,56 @@
         paint.stroke(path);
       };
 
-      for (const route of findRoutes) {
+      const isFocus = find => findFocus === null || find === findFocus;
+      const focusLast = (a, b) => isFocus(a.find) - isFocus(b.find);
+      for (const { positions, find } of findLines.map((positions, find) => ({ positions, find })).sort(focusLast)) {
         const line = new Path2D();
         let drawing = false;
-        for (const point of route.map(toScreen)) { // undefined behind the camera
+        for (const point of positions.map(toScreen)) { // undefined behind the camera
           if (point) line[drawing ? 'lineTo' : 'moveTo'](point.x, point.y);
           drawing = !!point;
         }
         stroke(line, 'white', 7);
-        stroke(line, '#0078d4', 4);
+        stroke(line, isFocus(find) ? '#0078d4' : '#8a96a3', 4);
       }
-      findRoutes.forEach((route, i) => {
-        const point = toScreen(route[route.length >> 1]);
-        if (!point) return;
+      for (const { position, label, find } of findPins.toSorted(focusLast)) {
+        const point = toScreen(position);
+        if (!point) continue;
         const pin = new Path2D();
         pin.arc(point.x, point.y - 24, 13, 0.75 * Math.PI, 0.25 * Math.PI);
         pin.lineTo(point.x, point.y);
         pin.closePath();
         stroke(pin, 'white', 4);
-        paint.fillStyle = '#0078d4';
+        paint.fillStyle = find === undefined ? '#262626' : isFocus(find) ? '#0078d4' : '#8a96a3';
         paint.fill(pin);
         paint.fillStyle = 'white';
-        paint.fillText(i + 1, point.x, point.y - 23);
-      });
+        paint.fillText(label, point.x, point.y - 23);
+      }
+    }
+
+    /** Highlights one find, or all of them for null. */
+    function focusFind(index) {
+      findFocus = index;
+      [...findList.children].forEach((button, i) => button.setAttribute('aria-current', i === index));
     }
 
     /** Lists the finds and marks them on the 3D view. */
     function showFinds(finds, survey, light) {
-      findRoutes = finds.map(({ route }) => route.map(survey.toWorld));
-      finds.forEach(({ name, facts, quality }, i) => {
+      findLines = finds.map(({ route }) => route.map(survey.toWorld));
+      finds.forEach(({ name, facts, quality, pinAt = 0.5 }, i) => {
+        const positions = findLines[i];
+        findPins.push({ position: positions[Math.floor(positions.length * pinAt)], label: i + 1, find: i });
         const button = document.createElement('button');
         const small = document.createElement('small');
         small.textContent = `${Math.round(quality * 100)}% ${light} · ${facts}`;
         button.append(`${i + 1}. ${name}`, small);
         button.addEventListener('click', () => {
-          const sphere = Cesium.BoundingSphere.fromPoints(findRoutes[i]);
+          focusFind(i);
+          const sphere = Cesium.BoundingSphere.fromPoints(positions);
           viewer.camera.flyToBoundingSphere(sphere, {
             duration: 1.5,
-            offset: new Cesium.HeadingPitchRange(viewer.camera.heading, Cesium.Math.toRadians(-50), Math.max(250, 3 * sphere.radius))
+            offset: new Cesium.HeadingPitchRange(
+              viewer.camera.heading, Cesium.Math.toRadians(-50), Math.max(250, 3 * sphere.radius))
           });
           controls.classList.add('minimized'); // uncovers the view on mobile
         });
@@ -1565,32 +1719,112 @@
       findList.scrollIntoView({ block: 'nearest' });
     }
 
-    /** Runs the search for the current view and settings. */
+    /** Asks for a tap on the 3D view. Resolves with the point on the surface there, or null if cancelled. */
+    function pickPoint(request) {
+      const text = document.getElementById('pickText');
+      const hint = document.getElementById('pickHint');
+      text.textContent = request;
+      hint.hidden = false;
+      return new Promise(resolve => {
+        const handler = new Cesium.ScreenSpaceEventHandler(viewer.canvas);
+        const finish = point => {
+          handler.destroy();
+          hint.hidden = true;
+          resolve(point);
+        };
+        handler.setInputAction(({ position }) => {
+          const point = scene.pickPosition(position);
+          if (point) finish(point);
+          else text.textContent = `Nothing there. ${request}`;
+        }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+        document.getElementById('pickCancel').onclick = () => finish(null);
+      });
+    }
+
+    /** Asks for the two ends of a route. Resolves with null if cancelled. */
+    async function pickStops() {
+      controls.classList.add('minimized'); // uncovers the view on mobile
+      try {
+        const stops = [];
+        for (const label of ['A', 'B']) {
+          const position = await pickPoint(`Tap ${label === 'A' ? 'where you start' : 'where you want to go'}`);
+          if (!position) return null;
+          stops.push(position);
+          findPins.push({ position, label });
+        }
+        return stops;
+      } finally {
+        controls.classList.remove('minimized');
+      }
+    }
+
+    /** The sun map a route needs: around both stops, for the time of the walk when leaving at the time on the slider. */
+    function routeRequest([a, b]) {
+      const metres = Cesium.Cartesian3.distance(a, b);
+      if (metres < 20) throw new Error('A and B are too close together.');
+      if (metres > MAX_ROUTE) throw new Error(`A and B are more than ${MAX_ROUTE / 1000} km apart.`);
+      const start = parseInt(timeSlider.value);
+      return {
+        area: {
+          centre: Cesium.Cartesian3.midpoint(a, b, new Cesium.Cartesian3()),
+          metres: Cesium.Math.clamp(2 * metres, 400, MAX_METRES)
+        },
+        start,
+        end: start + Math.max(10, 1.3 * metres / WALKING_PACE)
+      };
+    }
+
+    /** Runs the chosen search. */
     async function findPlaces() {
+      const kind = findKind.value;
       const light = findLight.value;
-      const what = findKind.selectedOptions[0].text.toLowerCase();
-      const when = `${dateInput.value}, ${analysisStart.value}:00–${analysisEnd.value}:00`;
       findBtn.disabled = true;
       findList.replaceChildren();
-      findRoutes = [];
-      findStatus.textContent = 'Measuring sun and shade…';
+      findLines = [];
+      findPins = [];
+      findFocus = null;
       try {
-        const [places, map] = await Promise.all([loadPlaces(), completeSunMap()]);
-        const survey = takeSurvey(map);
-        const find = findKind.value === 'picnic' ? findPicnics : findWalks;
-        const finds = find(placesOnMap(places, survey), survey, share => light === 'sun' ? share : 1 - share);
+        const stops = kind === 'route' ? await pickStops() : null;
+        if (kind === 'route' && !stops) {
+          findPins = [];
+          describeSearch();
+          return;
+        }
+        findStatus.textContent = 'Measuring sun and shade…';
+        const when = stops ? `leaving at ${timeDisplay.textContent}` : `${analysisStart.value}:00–${analysisEnd.value}:00`;
+        const places = await loadPlaces();
+        const survey = takeSurvey(await completeSunMap(stops ? routeRequest(stops) : {}));
+        const find = { picnic: findPicnics, walk: findWalks, route: findRoutes }[kind];
+        const finds = find(placesOnMap(places, survey), survey, {
+          light, stops, liking: share => light === 'sun' ? share : 1 - share
+        });
         showFinds(finds, survey, light);
+        if (stops) focusFind(0);
+
+        const what = stops ? 'ways from A to B' : findKind.selectedOptions[0].text.toLowerCase();
         findStatus.textContent = finds.length
-          ? `Best ${what} in the ${light}, ${when}`
-          : `No ${what} in the ${light} in view, ${when}. Try another area or other hours.`;
+          ? `Best ${what} in the ${light}, ${dateInput.value}, ${when}`
+          : `No ${what} in the ${light} in view, ${dateInput.value}, ${when}. Try another area or other hours.`;
       } catch (error) {
         console.error('Place search failed:', error);
         findStatus.textContent = `Search failed: ${error.message}`;
       } finally {
         findBtn.disabled = false;
+        invalidateHeatmap(); // a route's sun map isn't the one the heatmap should show
       }
     }
 
+    /** Explains what the search button will do. */
+    function describeSearch() {
+      const isRoute = findKind.value === 'route';
+      findBtn.textContent = isRoute ? 'Pick A and B' : 'Find in View';
+      findStatus.textContent = isRoute
+        ? 'Finds the best way on foot, leaving at the time on the slider.'
+        : 'Searches the area on screen, for the hours above.';
+    }
+
+    findKind.addEventListener('change', describeSearch);
+    describeSearch();
     findBtn.addEventListener('click', findPlaces);
     scene.postRender.addEventListener(drawFinds);
 

@@ -28,9 +28,11 @@ BLOCKED = {
     'amenity': {'parking'},
 }
 PICNIC = {'leisure': {'picnic_table'}, 'tourism': {'picnic_site'}}
-# Streets are included because they link the footpaths. Main roads are not.
+# Streets are included because they link the footpaths
 PATHS = {'highway': {'footway', 'path', 'pedestrian', 'steps', 'track', 'cycleway',
                      'living_street', 'residential', 'unclassified', 'tertiary'}}
+# Without these, a quarter of the paths would be cut off from the rest
+LINKS = {'highway': {'primary', 'secondary', 'primary_link', 'secondary_link', 'tertiary_link', 'service'}}
 
 
 def has(tags, wanted):
@@ -41,11 +43,15 @@ def is_public(tags):
     return not {tags.get('access'), tags.get('foot')} & {'private', 'no'}
 
 
-def is_walkable(tags):
-    """Whether to walk along this path in the open air, rather than on a separately mapped sidewalk."""
-    return (has(tags, PATHS) and is_public(tags) and 'separate' not in (tags.get('sidewalk'), tags.get('sidewalk:both'))
-            and 'yes' not in (tags.get('area'), tags.get('tunnel'), tags.get('indoor'))
-            and not tags.get('layer', '').startswith('-'))
+def path_kind(tags):
+    """0: worth suggesting as a walk, 1: only good for joining up a route, 2: likewise, and underground. None: neither."""
+    if not is_public(tags) or tags.get('indoor') == 'yes' or tags.get('service') in ('parking_aisle', 'driveway'):
+        return None
+    if not has(tags, PATHS) and not has(tags, LINKS):
+        return None
+    if tags.get('tunnel') == 'yes' or tags.get('layer', '').startswith('-'):
+        return 2
+    return 1 if has(tags, LINKS) or tags.get('area') == 'yes' else 0
 
 
 def name(tags):
@@ -69,8 +75,8 @@ with tempfile.NamedTemporaryFile(suffix='.osm.pbf') as file:
         tags = item.tags
         if item.is_node() and has(tags, PICNIC):
             tables.append([round(item.lon * 1e5), round(item.lat * 1e5)])
-        elif item.is_way() and is_walkable(tags) and len(line := points(item.nodes)) > 1:
-            paths.append([name(tags), flat(line)])
+        elif item.is_way() and (kind := path_kind(tags)) is not None and len(line := points(item.nodes)) > 1:
+            paths.append([kind, name(tags), flat(line)])
         elif item.is_area() and ('building' in tags or has(tags, BLOCKED) or has(tags, GREEN) and is_public(tags)):
             outers = [points(ring) for ring in item.outer_rings()]
             if 'building' in tags:
