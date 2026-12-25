@@ -132,7 +132,7 @@
       border-color: #0078d4;
     }
 
-    #shadowToggle {
+    .toggle {
       display: flex;
       align-items: center;
       gap: 8px;
@@ -141,13 +141,13 @@
       border-top: 1px solid #555;
     }
 
-    #shadowToggle input {
+    .toggle input {
       width: 18px;
       height: 18px;
       cursor: pointer;
     }
 
-    #shadowToggle label {
+    .toggle label {
       cursor: pointer;
       font-size: 14px;
     }
@@ -189,82 +189,30 @@
       width: 100%;
     }
 
-    #analyzeBtn {
-      width: 100%;
-      padding: 10px;
-      background: #0078d4;
-      border: none;
-      border-radius: 4px;
-      color: white;
-      font-size: 14px;
-      font-weight: bold;
-      cursor: pointer;
-      margin-top: 5px;
-    }
-
-    #analyzeBtn:hover {
-      background: #1084d8;
-    }
-
-    #analyzeBtn:disabled {
-      background: #555;
-      cursor: not-allowed;
-    }
-
-    #clearAnalysisBtn {
-      width: 100%;
-      padding: 8px;
-      background: #444;
-      border: 1px solid #666;
-      border-radius: 4px;
-      color: white;
-      font-size: 13px;
-      cursor: pointer;
-      margin-top: 8px;
-    }
-
-    #clearAnalysisBtn:hover {
-      background: #555;
-    }
-
-    #analysisProgress {
-      margin-top: 10px;
-      font-size: 12px;
-      color: #aaa;
-    }
-
-    #analysisProgress .progress-bar {
-      height: 6px;
-      background: #333;
-      border-radius: 3px;
-      margin-top: 5px;
-      overflow: hidden;
-    }
-
-    #analysisProgress .progress-fill {
-      height: 100%;
-      background: #0078d4;
-      width: 0%;
-      transition: width 0.2s;
-    }
-
-    .legend {
+    #legend {
       display: flex;
-      justify-content: space-between;
-      margin-top: 10px;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
       font-size: 11px;
     }
 
-    .legend-item {
-      display: flex;
-      align-items: center;
-      gap: 4px;
+    #legend[hidden] {
+      display: none;
     }
 
-    .legend-color {
-      width: 14px;
-      height: 14px;
-      border-radius: 2px;
+    /* Same colours as HEATMAP_SHADER */
+    .legend-gradient {
+      flex: 1;
+      height: 10px;
+      border-radius: 3px;
+      background: linear-gradient(to right, rgb(61, 43, 92), rgb(255, 122, 26), rgb(255, 235, 59));
+    }
+
+    #analysisStatus {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #aaa;
     }
 
     #locationBtn {
@@ -413,9 +361,7 @@
         min-width: 40px;
       }
 
-      #locationBtn,
-      #analyzeBtn,
-      #clearAnalysisBtn {
+      #locationBtn {
         padding: 12px;
         font-size: 14px;
       }
@@ -432,7 +378,7 @@
         height: 36px;
       }
 
-      #shadowToggle input {
+      .toggle input {
         width: 22px;
         height: 22px;
       }
@@ -485,7 +431,7 @@
 
     <button id="locationBtn">Go to My Location</button>
 
-    <div id="shadowToggle">
+    <div class="toggle">
       <input type="checkbox" id="shadowsEnabled" checked>
       <label for="shadowsEnabled">Show Shadows</label>
     </div>
@@ -502,49 +448,19 @@
         <label for="analysisEnd">To</label>
         <input type="number" id="analysisEnd" min="0" max="23" value="16">
       </div>
-      <div class="control-group">
-        <label for="analysisInterval">Interval</label>
-        <select id="analysisInterval">
-          <option value="15">15 min</option>
-          <option value="30" selected>30 min</option>
-          <option value="60">1 hour</option>
-        </select>
-      </div>
     </div>
 
-    <div class="control-group">
-      <label for="gridDensity">Grid Density</label>
-      <select id="gridDensity">
-        <option value="10">Low (faster)</option>
-        <option value="20" selected>Medium</option>
-        <option value="35">High (slower)</option>
-      </select>
+    <div class="toggle">
+      <input type="checkbox" id="sunlightEnabled">
+      <label for="sunlightEnabled">Show Sunlight Heatmap</label>
     </div>
 
-    <button id="analyzeBtn">Analyze Sunlight in View</button>
-    <button id="clearAnalysisBtn">Clear Analysis</button>
-
-    <div id="analysisProgress" style="display: none;">
-      <span id="progressText">Analyzing...</span>
-      <div class="progress-bar">
-        <div class="progress-fill" id="progressFill"></div>
-      </div>
+    <div id="legend" hidden>
+      <span>Shade</span>
+      <div class="legend-gradient"></div>
+      <span>Sun</span>
     </div>
-
-    <div class="legend" id="legend" style="display: none;">
-      <div class="legend-item">
-        <div class="legend-color" style="background: #ffeb3b;"></div>
-        <span>Always Sun</span>
-      </div>
-      <div class="legend-item">
-        <div class="legend-color" style="background: #ff9800;"></div>
-        <span>Partial</span>
-      </div>
-      <div class="legend-item">
-        <div class="legend-color" style="background: #5c4033;"></div>
-        <span>Always Shade</span>
-      </div>
-    </div>
+    <div id="analysisStatus" hidden></div>
 
     <div id="status">
       Loading tiles: <span id="tilesLoaded">0</span>/7
@@ -594,6 +510,9 @@
   <div id="loading">Loading Jerusalem 3D Model...</div>
 
   <script>
+    addEventListener('error', event => console.error('Uncaught error:', event.error ?? event.message));
+    addEventListener('unhandledrejection', event => console.error('Unhandled rejection:', event.reason));
+
     // Suppress Ion token warning
     Cesium.Ion.defaultAccessToken = undefined;
 
@@ -665,6 +584,7 @@
           });
           viewer.scene.primitives.add(tileset);
           tilesets.push(tileset);
+          tileset.allTilesLoaded.addEventListener(invalidateHeatmap);
           loadedCount++;
           document.getElementById('tilesLoaded').textContent = loadedCount;
         } catch (error) {
@@ -691,20 +611,23 @@
     const today = new Date();
     dateInput.value = today.toISOString().split('T')[0];
 
-    function updateTime() {
+    /** The instant at the given minutes past midnight, Jerusalem time (UTC+2), on the selected date. */
+    function dateAt(minutes) {
       const date = new Date(dateInput.value + 'T00:00:00');
+      date.setUTCHours(-2, minutes, 0, 0);
+      return date;
+    }
+
+    function updateTime() {
       const minutes = parseInt(timeSlider.value);
       const hours = Math.floor(minutes / 60);
       const mins = minutes % 60;
-
-      // Set time (Jerusalem is UTC+2 or UTC+3 depending on DST)
-      date.setUTCHours(hours - 2, mins, 0, 0);
 
       // Update display
       timeDisplay.textContent = `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
 
       // Update Cesium clock
-      viewer.clock.currentTime = Cesium.JulianDate.fromDate(date);
+      viewer.clock.currentTime = Cesium.JulianDate.fromDate(dateAt(minutes));
 
       // Update quick time button states
       quickTimeButtons.forEach(btn => {
@@ -813,234 +736,327 @@
 
     locationBtn.addEventListener('click', getUserLocation);
 
-    // ==================== SUNLIGHT ANALYSIS ====================
-    const analyzeBtn = document.getElementById('analyzeBtn');
-    const clearAnalysisBtn = document.getElementById('clearAnalysisBtn');
-    const analysisProgress = document.getElementById('analysisProgress');
-    const progressText = document.getElementById('progressText');
-    const progressFill = document.getElementById('progressFill');
-    const legend = document.getElementById('legend');
+    // ==================== SUNLIGHT HEATMAP ====================
+    // Colours every visible pixel by the share of the chosen hours it spends in direct sun, entirely on the GPU:
+    //   1. Render the city once from straight above, giving a heightmap of the area in view.
+    //   2. For each time of day, derive a "shade height" map: how high above each spot the shade reaches.
+    //   3. Average "is it lit?" over all times into a sun map.
+    //   4. Paint the sun map onto the 3D view with a post-process stage.
+    // The maps are anchored to the ground, so moving the camera only triggers a recompute to cover the new view.
+    // Steps 1-3 use Cesium's private renderer API (View, ComputeEngine, Texture): re-test when upgrading Cesium.
+    const MAP_SIZE = 1024; // texels per side, a power of 2
+    const STEP_MINUTES = 10;
+    const CAMERA_HEIGHT = 3000; // metres of the top-down camera above the centre of the view
 
-    let analysisPoints = null;
-    let analysisRunning = false;
+    const { scene } = viewer;
+    const sunlightEnabled = document.getElementById('sunlightEnabled');
+    const analysisStart = document.getElementById('analysisStart');
+    const analysisEnd = document.getElementById('analysisEnd');
+    const analysisStatus = document.getElementById('analysisStatus');
 
-    // Get sun direction for a given date/time
+    /** Converts packed top-down depth to metres above the map's origin. */
+    const HEIGHT_SHADER = `
+      uniform highp sampler2D packedDepth;
+      uniform vec2 heightRange; // heights at depth 0 and 1
+      in vec2 v_textureCoordinates;
+      void main() {
+        float depth = czm_unpackDepth(texture(packedDepth, v_textureCoordinates));
+        out_FragColor = vec4(mix(heightRange.x, heightRange.y, depth > 0.0 ? depth : 1.0)); // 0 = nothing there
+      }`;
+
+    /**
+     * One doubling step of the shade height, for four sun positions at once (one per channel).
+     * The shade height at p is the max of height(p + d) - d * tan(elevation) over all distances d toward the sun.
+     * If a map covers distances [0, n), then max(map(p), map(p + n) - n * tan(elevation)) covers [0, 2n), so
+     * log2(MAP_SIZE) steps cover the whole map. The first step reads the single-channel heightmap ('rrrr').
+     */
+    const shadeShader = channels => `
+      uniform highp sampler2D source;
+      uniform vec4 stepX, stepY, drop; // offset toward each sun (texture coordinates) and the sun ray's rise over it
+      in vec2 v_textureCoordinates;
+      void main() {
+        vec4 ahead = vec4(${[...channels].map((channel, i) =>
+          `texture(source, v_textureCoordinates + vec2(stepX[${i}], stepY[${i}])).${channel}`)});
+        out_FragColor = max(texture(source, v_textureCoordinates).${channels}, ahead - drop);
+      }`;
+
+    /** Adds four sun positions to the sun map. Its channels hold the lit share 1, 4, 10 and 25 m above the surface. */
+    const ACCUMULATE_SHADER = `
+      uniform highp sampler2D total, shade, heights;
+      uniform vec4 weights;
+      in vec2 v_textureCoordinates;
+      void main() {
+        vec4 eyeLevels = texture(heights, v_textureCoordinates).r + vec4(1.0, 4.0, 10.0, 25.0);
+        vec4 shadeHeights = texture(shade, v_textureCoordinates);
+        out_FragColor = texture(total, v_textureCoordinates);
+        for (int i = 0; i < 4; i++) // shadow edges fade over 1 m, roughly a real penumbra
+          out_FragColor += weights[i] * clamp(eyeLevels - shadeHeights[i] + 0.5, 0.0, 1.0);
+      }`;
+
+    /** Paints the sun map over the rendered scene. */
+    const HEATMAP_SHADER = `
+      uniform sampler2D colorTexture;
+      uniform sampler2D depthTexture;
+      uniform highp sampler2D heights;
+      uniform highp sampler2D sunMap;
+      uniform mat4 eyeToMap;
+      uniform float mapMetres;
+      in vec2 v_textureCoordinates;
+      void main() {
+        out_FragColor = texture(colorTexture, v_textureCoordinates);
+        float depth = czm_readDepth(depthTexture, v_textureCoordinates);
+        if (depth >= 1.0) return; // sky
+
+        vec4 eye = czm_inverseProjection * vec4(v_textureCoordinates * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+        vec3 position = (eyeToMap * vec4(eye.xyz / eye.w, 1.0)).xyz; // metres east, north, up
+        vec3 normal = normalize(cross(dFdx(position), dFdy(position)));
+
+        // Walls sit on a cliff in the heightmap: step off them to read the open side.
+        float texel = 1.0 / float(${MAP_SIZE});
+        vec2 uv = position.xy / mapMetres + 0.5 + normal.xy * 1.5 * texel;
+        float surface = texture(heights, uv).r;
+        // The ground at a wall's foot can share a texel with the roof: use the lowest neighbour instead.
+        if (position.z < surface - 1.0) {
+          vec2 middle = uv;
+          for (int i = 0; i < 4; i++) {
+            vec2 corner = middle + 1.5 * texel * vec2(i % 2 * 2 - 1, i / 2 * 2 - 1);
+            float height = texture(heights, corner).r;
+            if (height < surface) { surface = height; uv = corner; }
+          }
+        }
+        vec4 sun = texture(sunMap, uv);
+        float above = position.z - surface;
+        float share = mix(sun.x, sun.y, clamp((above - 1.0) / 3.0, 0.0, 1.0));
+        share = mix(share, sun.z, clamp((above - 4.0) / 6.0, 0.0, 1.0));
+        share = mix(share, sun.w, clamp((above - 10.0) / 15.0, 0.0, 1.0));
+        share *= smoothstep(-6.0, -3.0, above); // under a roof or bridge
+
+        vec3 shadeColor = vec3(0.24, 0.17, 0.36), partColor = vec3(1.0, 0.48, 0.1), sunColor = vec3(1.0, 0.92, 0.23);
+        vec3 heat = share < 0.5 ? mix(shadeColor, partColor, share * 2.0) : mix(partColor, sunColor, share * 2.0 - 1.0);
+        heat *= 0.6 + 0.5 * czm_luminance(out_FragColor.rgb); // keep the city's texture readable
+        vec2 fromCentre = abs(uv - 0.5);
+        float coverage = 1.0 - smoothstep(0.47, 0.5, max(fromCentre.x, fromCentre.y));
+        out_FragColor.rgb = mix(out_FragColor.rgb, heat, 0.75 * coverage);
+      }`;
+
+    let gpu = null;            // textures and helpers, created on first use
+    let shown = null;          // the finished map on screen: { heights, sun, metres, fromWorld }
+    let job = null;            // the map being computed: { map, groups, done }
+    let needsUpdate = false;
+    const lastView = new Cesium.Matrix4(); // the camera's view matrix when it last came to rest
+
+    /** Allocates the GPU resources of the heatmap. */
+    function createGpu() {
+      const { context } = scene;
+      if (!scene.pickPositionSupported || !(context._colorBufferFloat || context._colorBufferHalfFloat)) {
+        throw new Error('this device\'s GPU cannot render to floating-point textures.');
+      }
+      const texture = pixelFormat => new Cesium.Texture({
+        context, width: MAP_SIZE, height: MAP_SIZE, pixelFormat, pixelDatatype: Cesium.PixelDatatype.HALF_FLOAT
+      });
+      const { RED, RGBA } = Cesium.PixelFormat;
+      const camera = new Cesium.Camera(scene);
+      camera.frustum = new Cesium.OrthographicFrustum({ width: 1, aspectRatio: 1, near: 100, far: 2 * CAMERA_HEIGHT });
+      const stage = scene.postProcessStages.add(new Cesium.PostProcessStage({
+        fragmentShader: HEATMAP_SHADER,
+        uniforms: {
+          heights: () => shown.heights,
+          sunMap: () => shown.sun,
+          mapMetres: () => shown.metres,
+          eyeToMap: () => Cesium.Matrix4.multiply(shown.fromWorld, viewer.camera.inverseViewMatrix, new Cesium.Matrix4())
+        }
+      }));
+      stage.enabled = false;
+      return {
+        stage,
+        engine: new Cesium.ComputeEngine(context),
+        view: new Cesium.View(scene, camera, new Cesium.BoundingRectangle(0, 0, MAP_SIZE, MAP_SIZE)),
+        // The shadow pass is the one that both draws tiles and requests missing ones for a camera other than the user's.
+        tilesPass: new Cesium.Cesium3DTilePassState({ pass: Cesium.Cesium3DTilePass.SHADOW }),
+        shade: [texture(RGBA), texture(RGBA)],
+        spareSun: texture(RGBA),
+        spareMap: { heights: texture(RED), sun: texture(RGBA) },
+        nextMap: { heights: texture(RED), sun: texture(RGBA) }
+      };
+    }
+
+    /** Runs a fragment shader over every texel of a texture. */
+    function runShader(fragmentShaderSource, outputTexture, uniforms = {}) {
+      const uniformMap = Object.fromEntries(Object.entries(uniforms).map(([name, value]) => [name, () => value]));
+      gpu.engine.execute(new Cesium.ComputeCommand({ fragmentShaderSource, outputTexture, uniformMap, persists: true }));
+    }
+
+    /** Unit vector toward the sun, in Earth-fixed coordinates. */
     function getSunDirection(date) {
       const julianDate = Cesium.JulianDate.fromDate(date);
       const sunPosition = Cesium.Simon1994PlanetaryPositions.computeSunPositionInEarthInertialFrame(julianDate);
-      const transformMatrix = Cesium.Transforms.computeTemeToPseudoFixedMatrix(julianDate);
-      const sunPositionFixed = Cesium.Matrix3.multiplyByVector(transformMatrix, sunPosition, new Cesium.Cartesian3());
-      return Cesium.Cartesian3.normalize(sunPositionFixed, new Cesium.Cartesian3());
+      const toFixed = Cesium.Transforms.computeTemeToPseudoFixedMatrix(julianDate);
+      Cesium.Matrix3.multiplyByVector(toFixed, sunPosition, sunPosition);
+      return Cesium.Cartesian3.normalize(sunPosition, sunPosition);
     }
 
-    // Check if a point is in shadow at a given time
-    function isPointInShadow(point, sunDirection) {
-      const rayDirection = Cesium.Cartesian3.negate(sunDirection, new Cesium.Cartesian3());
-      const ray = new Cesium.Ray(point, Cesium.Cartesian3.negate(rayDirection, new Cesium.Cartesian3()));
-
-      // Cast ray toward the sun
-      const result = viewer.scene.pickFromRay(ray, []);
-      return result !== undefined && result.object !== undefined;
+    /** The surface point nearest the middle of the screen, looking lower if the middle shows sky. */
+    function pickViewCentre() {
+      const { clientWidth, clientHeight } = viewer.canvas;
+      for (const y of [0.5, 0.7, 0.9]) {
+        const point = scene.pickPosition(new Cesium.Cartesian2(clientWidth / 2, clientHeight * y));
+        if (point) return point;
+      }
+      throw new Error('No ground in view. Point the camera at the city.');
     }
 
-    // Generate grid of sample points in current view
-    function generateSamplePoints(gridSize) {
-      const points = [];
-      const canvas = viewer.canvas;
-      const width = canvas.width;
-      const height = canvas.height;
+    /** Points the top-down camera at the area in view and sets the map's placement to match. */
+    function placeMap(map) {
+      const centre = pickViewCentre();
+      const toWorld = Cesium.Transforms.eastNorthUpToFixedFrame(centre);
+      const axis = i => Cesium.Cartesian3.fromCartesian4(Cesium.Matrix4.getColumn(toWorld, i, new Cesium.Cartesian4()));
+      const { camera } = gpu.view;
 
-      const stepX = width / (gridSize + 1);
-      const stepY = height / (gridSize + 1);
-
-      for (let i = 1; i <= gridSize; i++) {
-        for (let j = 1; j <= gridSize; j++) {
-          const screenPos = new Cesium.Cartesian2(stepX * i, stepY * j);
-          const ray = viewer.camera.getPickRay(screenPos);
-
-          if (ray) {
-            const position = viewer.scene.globe.pick(ray, viewer.scene);
-            if (position) {
-              // Lift point slightly above ground to avoid self-intersection
-              const cartographic = Cesium.Cartographic.fromCartesian(position);
-              const elevatedPosition = Cesium.Cartesian3.fromRadians(
-                cartographic.longitude,
-                cartographic.latitude,
-                cartographic.height + 2 // 2 meters above ground
-              );
-              points.push({
-                position: elevatedPosition,
-                screenPos: screenPos,
-                sunCount: 0,
-                totalSamples: 0
-              });
-            }
-          }
-        }
-      }
-      return points;
+      map.fromWorld = Cesium.Matrix4.inverseTransformation(toWorld, new Cesium.Matrix4());
+      map.metres = Cesium.Math.clamp(3 * Cesium.Cartesian3.distance(viewer.camera.positionWC, centre), 200, 5000);
+      camera.position = Cesium.Matrix4.multiplyByPoint(
+        toWorld, new Cesium.Cartesian3(0, 0, CAMERA_HEIGHT), new Cesium.Cartesian3());
+      camera.right = axis(0);
+      camera.up = axis(1);
+      camera.direction = Cesium.Cartesian3.negate(axis(2), new Cesium.Cartesian3());
+      camera.frustum.width = map.metres;
     }
 
-    // Run sunlight analysis
-    async function runAnalysis() {
-      if (analysisRunning) return;
+    /** Renders the scene from above into the map's heights. Mirrors Cesium's own offscreen pass in Scene.pickFromRay. */
+    function renderHeights(map) {
+      const { context, frameState } = scene;
+      const { view, tilesPass } = gpu;
+      scene.view = view;
+      try {
+        const passState = view.pickFramebuffer.begin(view.viewport, view.viewport);
+        scene.jobScheduler.disableThisFrame();
+        scene.updateFrameState();
+        frameState.passes.pick = frameState.passes.offscreen = true;
+        frameState.tilesetPassState = tilesPass;
+        context.uniformState.update(frameState);
+        scene.updateEnvironment();
+        scene.updateAndExecuteCommands(passState, Cesium.Color.TRANSPARENT);
+        scene.resolveFramebuffers(passState);
 
-      const startHour = parseInt(document.getElementById('analysisStart').value);
-      const endHour = parseInt(document.getElementById('analysisEnd').value);
-      const interval = parseInt(document.getElementById('analysisInterval').value);
-      const gridSize = parseInt(document.getElementById('gridDensity').value);
-
-      if (startHour >= endHour) {
-        alert('Start time must be before end time');
-        return;
-      }
-
-      analysisRunning = true;
-      analyzeBtn.disabled = true;
-      analysisProgress.style.display = 'block';
-      legend.style.display = 'none';
-
-      // Clear previous analysis
-      clearAnalysis();
-
-      // Generate sample points
-      progressText.textContent = 'Generating sample points...';
-      progressFill.style.width = '0%';
-      await new Promise(r => setTimeout(r, 100));
-
-      const points = generateSamplePoints(gridSize);
-      if (points.length === 0) {
-        alert('No valid sample points in view. Try zooming in to an area with 3D tiles.');
-        analysisRunning = false;
-        analyzeBtn.disabled = false;
-        analysisProgress.style.display = 'none';
-        return;
-      }
-
-      // Generate time samples
-      const date = new Date(dateInput.value + 'T00:00:00');
-      const timeSamples = [];
-      for (let h = startHour; h <= endHour; h++) {
-        for (let m = 0; m < 60; m += interval) {
-          if (h === endHour && m > 0) break;
-          const sampleDate = new Date(date);
-          sampleDate.setUTCHours(h - 2, m, 0, 0); // Jerusalem UTC+2
-          timeSamples.push(sampleDate);
-        }
-      }
-
-      const totalWork = points.length * timeSamples.length;
-      let completed = 0;
-
-      // Analyze each point at each time
-      for (const timePoint of timeSamples) {
-        const sunDir = getSunDirection(timePoint);
-
-        // Check if sun is above horizon (simplified check)
-        const cameraPos = viewer.camera.position;
-        const cameraCart = Cesium.Cartographic.fromCartesian(cameraPos);
-        const localUp = Cesium.Cartesian3.normalize(
-          Cesium.Cartesian3.fromRadians(cameraCart.longitude, cameraCart.latitude, 0),
-          new Cesium.Cartesian3()
-        );
-        const sunElevation = Cesium.Cartesian3.dot(sunDir, localUp);
-
-        if (sunElevation < 0.05) {
-          // Sun below horizon, all points in shade
-          points.forEach(p => p.totalSamples++);
-          completed += points.length;
-        } else {
-          for (const point of points) {
-            const inShadow = isPointInShadow(point.position, sunDir);
-            if (!inShadow) {
-              point.sunCount++;
-            }
-            point.totalSamples++;
-            completed++;
-          }
-        }
-
-        const progress = (completed / totalWork) * 100;
-        progressFill.style.width = progress + '%';
-        progressText.textContent = `Analyzing: ${Math.round(progress)}%`;
-
-        // Yield to UI
-        await new Promise(r => setTimeout(r, 0));
-      }
-
-      // Create visualization
-      progressText.textContent = 'Creating visualization...';
-      await new Promise(r => setTimeout(r, 100));
-
-      analysisPoints = viewer.entities.add({
-        id: 'sunlightAnalysis',
-        show: true
-      });
-
-      const pointCollection = viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection());
-
-      for (const point of points) {
-        const sunRatio = point.totalSamples > 0 ? point.sunCount / point.totalSamples : 0;
-
-        let color;
-        if (sunRatio >= 0.95) {
-          // Always sunny - bright yellow
-          color = Cesium.Color.fromCssColorString('#ffeb3b');
-        } else if (sunRatio >= 0.5) {
-          // Mostly sunny - orange gradient
-          const t = (sunRatio - 0.5) / 0.45;
-          color = Cesium.Color.lerp(
-            Cesium.Color.fromCssColorString('#ff9800'),
-            Cesium.Color.fromCssColorString('#ffeb3b'),
-            t,
-            new Cesium.Color()
-          );
-        } else if (sunRatio > 0.05) {
-          // Partial shade - orange to brown gradient
-          const t = sunRatio / 0.5;
-          color = Cesium.Color.lerp(
-            Cesium.Color.fromCssColorString('#5c4033'),
-            Cesium.Color.fromCssColorString('#ff9800'),
-            t,
-            new Cesium.Color()
-          );
-        } else {
-          // Always shaded - dark brown
-          color = Cesium.Color.fromCssColorString('#5c4033');
-        }
-
-        pointCollection.add({
-          position: point.position,
-          pixelSize: 12,
-          color: color,
-          outlineColor: Cesium.Color.BLACK,
-          outlineWidth: 1,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        const { near, far } = view.frustumCommandsList[0];
+        runShader(HEIGHT_SHADER, map.heights, {
+          packedDepth: view.pickDepths[0].framebuffer.getColorTexture(0),
+          heightRange: new Cesium.Cartesian2(CAMERA_HEIGHT - near, CAMERA_HEIGHT - far)
         });
+      } finally {
+        scene.view = scene.defaultView;
+        context.endFrame();
       }
-
-      analysisPoints._pointCollection = pointCollection;
-
-      analysisRunning = false;
-      analyzeBtn.disabled = false;
-      progressText.textContent = `Done! ${points.length} points analyzed`;
-      legend.style.display = 'flex';
     }
 
-    function clearAnalysis() {
-      if (analysisPoints) {
-        if (analysisPoints._pointCollection) {
-          viewer.scene.primitives.remove(analysisPoints._pointCollection);
+    /** Keeps the tiles seen from above loading: Cesium cancels requests for tiles that go a frame without being visited. */
+    function requestTiles() {
+      const { camera } = gpu.view;
+      const pass = new Cesium.Cesium3DTilePassState({
+        pass: Cesium.Cesium3DTilePass.SHADOW,
+        camera,
+        cullingVolume: camera.frustum.computeCullingVolume(camera.positionWC, camera.directionWC, camera.upWC),
+        commandList: [] // discarded
+      });
+      for (const tileset of tilesets) tileset.updateForPass(scene.frameState, pass);
+    }
+
+    /** Starts computing a new map for the current view, date and hours. */
+    function startJob() {
+      const start = parseInt(analysisStart.value) * 60;
+      const end = parseInt(analysisEnd.value) * 60;
+      if (!(start < end)) throw new Error('"From" must be earlier than "To".');
+
+      const map = gpu.nextMap;
+      placeMap(map);
+      renderHeights(map);
+      runShader('void main() { out_FragColor = vec4(0.0); }', map.sun);
+
+      const groupCount = Math.ceil((end - start) / STEP_MINUTES / 4);
+      const suns = Array.from({ length: 4 * groupCount }, (_, i) => {
+        const minutes = start + (i + 0.5) * (end - start) / (4 * groupCount);
+        const sun = getSunDirection(dateAt(minutes));
+        return Cesium.Matrix4.multiplyByPointAsVector(map.fromWorld, sun, sun); // now east, north, up
+      });
+      const groups = Array.from({ length: groupCount }, (_, i) => suns.slice(4 * i, 4 * i + 4))
+        .filter(group => group.some(sun => sun.z > 0)); // night adds nothing
+      return { map, groups, done: 0, weight: 1 / suns.length };
+    }
+
+    /** Adds four sun positions to the job's sun map. */
+    function addSuns(map, suns, weight) {
+      const vec4 = f => Cesium.Cartesian4.fromArray(suns.map(f));
+      const run = sun => Math.hypot(sun.x, sun.y);
+      for (let stride = 1; stride < MAP_SIZE; stride *= 2) {
+        const [source, target] = gpu.shade;
+        const first = stride === 1;
+        runShader(shadeShader(first ? 'rrrr' : 'rgba'), target, {
+          source: first ? map.heights : source,
+          stepX: vec4(sun => stride * sun.x / run(sun) / MAP_SIZE),
+          stepY: vec4(sun => stride * sun.y / run(sun) / MAP_SIZE),
+          drop: vec4(sun => stride * sun.z / run(sun) * map.metres / MAP_SIZE)
+        });
+        gpu.shade.reverse();
+      }
+      runShader(ACCUMULATE_SHADER, gpu.spareSun, {
+        total: map.sun,
+        shade: gpu.shade[0],
+        heights: map.heights,
+        weights: vec4(sun => sun.z > 0 ? weight : 0)
+      });
+      [map.sun, gpu.spareSun] = [gpu.spareSun, map.sun];
+    }
+
+    /** Advances the heatmap by a slice small enough to keep the view interactive. Runs every frame. */
+    function updateHeatmap() {
+      if (!sunlightEnabled.checked) return;
+      try {
+        // A running job always finishes first, so continuous changes (e.g. holding an arrow key) still show progress.
+        if (!job && needsUpdate) {
+          needsUpdate = false;
+          gpu ??= createGpu();
+          job = startJob();
         }
-        viewer.entities.remove(analysisPoints);
-        analysisPoints = null;
+        if (job?.done < job?.groups.length) addSuns(job.map, job.groups[job.done++], job.weight);
+        if (job) {
+          analysisStatus.textContent = `Computing… ${Math.round(100 * job.done / (job.groups.length || 1))}%`;
+          if (job.done === job.groups.length) {
+            gpu.nextMap = shown ?? gpu.spareMap;
+            shown = job.map;
+            job = null;
+            gpu.stage.enabled = true;
+            analysisStatus.textContent = `Share of ${analysisStart.value}:00–${analysisEnd.value}:00 in direct sun`;
+          }
+        }
+        if (job || shown) requestTiles();
+      } catch (error) {
+        console.error('Sunlight heatmap failed:', error);
+        analysisStatus.textContent = `Sunlight heatmap failed: ${error.message}`;
+        job = null;
+        if (gpu) gpu.stage.enabled = false;
       }
-      legend.style.display = 'none';
-      analysisProgress.style.display = 'none';
     }
 
-    analyzeBtn.addEventListener('click', runAnalysis);
-    clearAnalysisBtn.addEventListener('click', clearAnalysis);
+    /** Marks the heatmap as out of date; the render loop picks it up. */
+    function invalidateHeatmap() {
+      needsUpdate = true;
+    }
+
+    scene.postUpdate.addEventListener(updateHeatmap);
+    viewer.camera.moveEnd.addEventListener(() => {
+      const { viewMatrix } = viewer.camera;
+      // Cesium also fires moveEnd every second or so for rounding drift in a resting camera
+      if (Cesium.Matrix4.equalsEpsilon(viewMatrix, lastView, 1e-3)) return;
+      Cesium.Matrix4.clone(viewMatrix, lastView);
+      invalidateHeatmap();
+    });
+    for (const input of [dateInput, analysisStart, analysisEnd]) input.addEventListener('change', invalidateHeatmap);
+    sunlightEnabled.addEventListener('change', () => {
+      document.getElementById('legend').hidden = analysisStatus.hidden = !sunlightEnabled.checked;
+      if (gpu) gpu.stage.enabled = false; // stays off until a fresh map is ready
+      job = null;
+      invalidateHeatmap();
+    });
 
     // ==================== WEATHER DATA ====================
 
