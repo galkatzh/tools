@@ -611,10 +611,16 @@
     const today = new Date();
     dateInput.value = today.toISOString().split('T')[0];
 
-    /** The instant at the given minutes past midnight, Jerusalem time (UTC+2), on the selected date. */
+    const jerusalemHour = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23'
+    });
+
+    /** The instant when clocks in Jerusalem show the given minutes past midnight on the selected date. */
     function dateAt(minutes) {
-      const date = new Date(dateInput.value + 'T00:00:00');
-      date.setUTCHours(-2, minutes, 0, 0);
+      const date = new Date(dateInput.value + 'T00:00:00Z');
+      date.setUTCHours(-2, minutes); // right in winter (UTC+2)
+      const offset = (jerusalemHour.format(date) - date.getUTCHours() + 24) % 24;
+      date.setUTCHours(date.getUTCHours() + 2 - offset); // an hour earlier in summer (UTC+3)
       return date;
     }
 
