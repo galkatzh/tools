@@ -18,7 +18,7 @@ import re
 import time
 import webbrowser
 
-from cli import Bridge
+from cli import Bridge, out
 
 
 def czar_id(state):
@@ -57,7 +57,7 @@ def main():
             bridge.wait(lambda s: True, timeout=60)
         except TimeoutError:
             print('… still waiting for the bot tab — open the URL above')
-    print(f'connected as {bridge.state["name"]}')
+    out(f'connected as {bridge.state["name"]}')  # (out: what the table says is printed as one safe line)
 
     current = (0, 0.0)  # (ts, local time first seen) of the current round prompt
     keep = 0            # hand size once this round's answer is in
@@ -99,7 +99,7 @@ def main():
             time.sleep(random.uniform(1, 2))
             choice = random.choice(picks)
             bridge.btn(choice)
-            print(f'judged: pressed {choice}')
+            out(f'judged: pressed {choice}')
         elif 'force' in buttons and forced != ts and time.time() - current[1] > args.patience:
             forced = ts  # a straggler would stall the round: judge what's in
             bridge.btn('force')

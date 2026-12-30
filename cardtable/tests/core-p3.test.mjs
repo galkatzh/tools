@@ -1244,7 +1244,7 @@ function v3save(extra = {}) {
 function testMigrate() {
   section('(6) MIGRATE[3]: v3 → v4');
   const s = v3save(), was = json(s.items), q = quietly(() => MIGRATE[3](s));
-  ok(s.v === 4 && STATE_V === 6 && PROTO === 6, `v = 4 (STATE_V ${STATE_V}, PROTO ${PROTO}: Phase 4's MIGRATE[4] and Phase 5's MIGRATE[5] lift it on to 6)`);
+  ok(s.v === 4 && STATE_V === 6 && PROTO === 7, `v = 4 (STATE_V ${STATE_V}, PROTO ${PROTO}: Phase 4's MIGRATE[4] and Phase 5's MIGRATE[5] lift it on to 6)`);
   ok(isDeepStrictEqual(s.rules.secret, { [BOB]: { text: 'kept' } }) && isDeepStrictEqual(s.rules.asks, {}) && !('hints' in s.rules) && s.rules.data.score === 3 && s.rules.public.turn === 1,
     `rules.secret ||= {} (an existing one kept), rules.asks ||= {}, rules.hints deleted, the rest untouched (${J(Object.keys(s.rules))})`);
   ok(isDeepStrictEqual(s.rules.data._timers.map((x) => [x.at, x.tag]), [[1e12, 'a'], [2e12, 'b']]) && q.error.length >= 1,

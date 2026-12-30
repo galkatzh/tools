@@ -197,7 +197,7 @@ const okWait = async (promise, msg) => ok(await promise.then((x) => x !== false,
   const bob = await open(await newPage(env, 'Bob'), alice.url(), 'Bob');
   await alice.waitForFunction(() => document.querySelectorAll('.seat').length >= 2, null, { timeout: 30000 });
   const room = await roomOf(alice), invite = alice.url(), alicePid = await L.pidOf(alice), bobPid = await L.pidOf(bob);
-  const bobKey = await bob.evaluate(() => localStorage.getItem('ct-pid-key'));
+  const bobSecret = await bob.evaluate(() => localStorage.getItem('ct-secret')); // (never sent: the room's key is made from it, D325)
   ok((await L.act(alice, { t: 'addDeck', deck: PICS, x: 260, y: 820 }))?.ok, 'the host adds an image deck (data URLs, as an upload carries them)');
   const pics = await waitPile(alice, 'Pics');
   await L.act(alice, { t: 'setRules', code: KEEPER, enabled: true });
@@ -221,7 +221,7 @@ const okWait = async (promise, msg) => ok(await promise.then((x) => x !== false,
     'the state is stored as an object (a structured clone), with every item and no decks');
   ok(rec.state.rules?.name === 'Keeper' && rec.state.rules.enabled && rec.state.rules.data?.moves === 3 && rec.state.rules.public?.moves === 3,
     `the rules are saved with their private and public state (${JSON.stringify({ data: rec.state.rules?.data, public: rec.state.rules?.public })})`);
-  ok(rec.state.keys?.[bobPid] === bobKey && !Object.values(rec.state.players).some((pl) => 'key' in pl), "seat keys are saved in state.keys, not in players");
+  ok(/^[0-9a-f]{32}$/.test(rec.state.keys?.[bobPid]) && rec.state.keys[bobPid] !== bobSecret && !Object.values(rec.state.players).some((pl) => 'key' in pl), "seat keys are saved in state.keys, not in players (the room's key, not the browser's secret)");
   const cat = (await h.idb(alice, 'catalog')).filter((r) => r.room === room);
   const picsRec = cat.find((r) => r.deck?.name === 'Pics'), picsId = picsRec?.id;
   const deckIds = [...new Set(Object.values(rec.state.items).flatMap((it) => (it.k === 'p' ? it.cards.map((c) => c.d) : [it.d])))].sort();

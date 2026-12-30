@@ -97,7 +97,12 @@ async function knocker(env, invite, pid, ms) {
       for (let k = 0; k < n; k++) { hello((0xa000000000 + k).toString(16).padStart(16, '0')); if (k % 500 === 499) await new Promise((r) => setTimeout(r, 0)); }
       return (performance.now() - t0) / 1000;
     };
-    await new Promise((r) => { const t = setInterval(() => { if (K.host) { clearInterval(t); r(); } }, 50); });
+    // (a host that never answers fails this suite here, saying so — not at the runner's time limit)
+    await new Promise((r, no) => {
+      const t0 = performance.now(), t = setInterval(() => {
+        if (K.host) { clearInterval(t); r(); } else if (performance.now() - t0 > 60000) { clearInterval(t); no(new Error('the knocker heard nothing from the host in 60 s')); }
+      }, 50);
+    });
     return selfId;
   }, { invite, relay: env.relayUrl, v: h.PROTO, pid, ms });
   return { page, peer, registered: () => page.evaluate(() => window.K.registered), flood: (n) => page.evaluate((n) => window.K.flood(n), n), stop: () => page.close() };

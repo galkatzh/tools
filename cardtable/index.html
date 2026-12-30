@@ -4,6 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Card Table</title>
+  <!-- What this page may load and reach (SECURITY.md, "Hardening in place"): its own files as script, and the
+       libraries it uses from the CDN, each by its path — the CDN serves any package and any public repository, so
+       its host alone would let a rules script fetch a file of its author's (a library moved to another version
+       needs its path here: tests/parse.js fails until it has one); no inline script; the signalling relays (wss:)
+       and a terminal bridge on this computer (127.0.0.1) as connections; images from itself and from memory.
+       'unsafe-eval' is the rules script's own compile step (core.js scriptHooks), in its Worker — which is started
+       from a blob, so this policy is the Worker's too. A <meta> policy, because this site's host (GitHub Pages)
+       sets no headers. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/trystero@0.25.3/ https://cdn.jsdelivr.net/npm/@trystero-p2p/ https://cdn.jsdelivr.net/npm/@noble/ https://cdn.jsdelivr.net/npm/qrcode@1.5.4/ https://cdn.jsdelivr.net/npm/dijkstrajs@1.0.3/ https://cdn.jsdelivr.net/npm/jszip@3.10.1/ 'unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' wss: ws://127.0.0.1:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'; object-src 'none'">
   <link rel="stylesheet" href="style.css?v=1">
 </head>
 <body>
@@ -138,6 +147,16 @@
     </form>
   </dialog>
 
+  <!-- Asked before this tab hands its seat to a terminal bridge (app.js cliAllowed). "No" comes first: Enter declines. -->
+  <dialog id="cli-ask">
+    <form method="dialog">
+      <h3>Let a terminal play this seat?</h3>
+      <p>This link connects <b id="cli-ask-who"></b> to a program on <b>this computer</b> (port <span id="cli-ask-port"></span>).</p>
+      <p>That program will see everything this seat sees — its hand and private notes included — and can play for it. Allow it only if <b>you</b> started <code>cli.js</code>, <code>cli.py</code> or a bot, and this is the link it printed.</p>
+      <menu><button value="deny">No</button><button value="allow" class="main">Allow</button></menu>
+    </form>
+  </dialog>
+
   <dialog id="qr-dialog">
     <h3>Scan to join this table</h3>
     <canvas id="qr-canvas"></canvas>
@@ -233,15 +252,7 @@
   <div id="peek" class="hidden"><div id="peek-inner"></div><div id="peek-cap"></div></div>
   <!-- Card texts for the CAH rules template (CC BY-NC-SA, Cards Against Humanity LLC). -->
   <script src="cah-cards.js"></script>
-  <script type="module">
-    // The app loads through import(), so a failure to load or link it (say, a
-    // cached core.js older than this app.js right after a deploy: "does not
-    // provide an export named …") is said on the page, not left a dead page.
-    import('./app.js?v=1').catch((err) => {
-      console.error('Card Table failed to load', err);
-      const el = Object.assign(document.createElement('div'), { id: 'skew-banner', textContent: `Card Table failed to load (${err.message}) — reload this page` });
-      document.body.prepend(el);
-    });
-  </script>
+  <!-- (a file, not an inline script: the page's Content-Security-Policy runs no inline script) -->
+  <script type="module" src="boot.js?v=1"></script>
 </body>
 </html>

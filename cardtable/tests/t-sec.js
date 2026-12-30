@@ -36,9 +36,9 @@ const statesSeen = async (m) => h.bodies(await m.evaluate(() => window.M.got.sta
   ok(/#room~[0-9a-f]{24}~/.test(invite), 'new rooms get a 24-hex id (the host key fingerprint)');
   const ids = await host.evaluate(() => {
     const keys = Object.keys(localStorage);
-    return { hostKey: keys.some((k) => k.startsWith('ct-hostkey-')), seatKey: keys.some((k) => /^ct-pid-key$/.test(k)) };
+    return { hostKey: keys.some((k) => k.startsWith('ct-hostkey-')), seatKey: keys.includes('ct-secret') && !keys.includes('ct-pid-key') };
   });
-  ok(ids.hostKey && ids.seatKey, 'host signing key and seat key are persisted');
+  ok(ids.hostKey && ids.seatKey, "host signing key and the seat's secret are persisted (the secret alone: each room's key is made from it, D325)");
   await guest.dblclick('.item.pile'); // Bob holds a secret card
   await h.waitHand(guest, 1);
   const bobPid = await guest.evaluate(() => localStorage.getItem('ct-pid'));

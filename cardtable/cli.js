@@ -102,7 +102,13 @@ class Bridge {
   /** Turns hidden piece `id` face up for everyone (a flip; never of a piece face up already). */
   reveal(id) { this.send({ t: 'reveal', id }); }
   route(req, res) {
-    const url = new URL(req.url, 'http://x');
+    let url;
+    // (a request line is anyone's on this computer to write: "//" is no URL, and must not end the bridge)
+    try { url = new URL(req.url, 'http://x'); } catch (err) {
+      console.error('bridge: a request with a malformed URL was refused:', err.message);
+      res.writeHead(400, { 'Access-Control-Allow-Origin': '*' });
+      return res.end('bad request');
+    }
     if (url.searchParams.get('token') !== this.token) {
       res.writeHead(403, { 'Access-Control-Allow-Origin': '*' });
       return res.end('bad token');
@@ -129,7 +135,7 @@ class Bridge {
       req.on('end', () => {
         const prev = this.state;
         try {
-          this.state = JSON.parse(body);
+          this.state = clean(JSON.parse(body));
         } catch (err) {
           console.error('bad state payload', err.message);
           res.writeHead(400, { 'Access-Control-Allow-Origin': '*' });
@@ -240,10 +246,22 @@ function spot(args) {
   return k >= 2 && args.slice(-2).every((a) => Number.isFinite(+a) && a !== '') ? [args.slice(0, -2).join(' '), +args[k - 2], +args[k - 1]] : [args.join(' '), null, null];
 }
 
-/** Prints table text: names, cards and log lines come from other players, and
- *  their control characters (ESC sequences: clear screen, set title, OSC 52
- *  clipboard writes) must never reach the terminal. Newlines stay. */
-const out = (s) => console.log(String(s).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, ''));
+/** The characters a terminal obeys or hides, which no table text keeps: the
+ *  C0 and C1 controls (ESC sequences clear the screen, set the title, write
+ *  the clipboard) but the newline, and the ones that turn the text after
+ *  them around or show nothing (U+202E and its kin, zero-width spaces). */
+const UNSAFE = /[\x00-\x09\x0b-\x1f\x7f-\x9f\u00ad\u061c\u115f\u1160\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]/g;
+/** The tab's state as every program here reads it: each string without the
+ *  UNSAFE characters, all the way down — names, cards, log lines and button
+ *  ids come from other players (and from the host), and a bot that prints
+ *  one with console.log is as safe as the REPL. */
+const clean = (v) => (typeof v === 'string' ? v.replace(UNSAFE, '')
+  : Array.isArray(v) ? v.map(clean)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k.replace(UNSAFE, ''), clean(x)])) : v);
+/** Prints one line of table text: without the UNSAFE characters, and with a
+ *  line break inside it (a card's text may hold one) shown as ⏎ — so nothing
+ *  a player wrote starts a line of its own that reads as the table's. */
+const out = (s) => console.log(String(s).replace(UNSAFE, '').replace(/\n/g, ' ⏎ '));
 /** Throws `usage` unless args[0] is present and args[1..n) are finite numbers. */
 function need(args, n, usage) {
   if (args.length < n || args.slice(1, n).some((a) => !Number.isFinite(+a))) throw new Error(usage);
@@ -255,7 +273,7 @@ function repl(bridge) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: '🂡 > ' });
   let logSeen = 0;
   bridge.on((s, prev) => {
-    if (!prev) out(`\n✅ tab connected: ${s.name} (${s.role}) in room ${s.room}`);
+    if (!prev) { console.log(''); out(`✅ tab connected: ${s.name} (${s.role}) in room ${s.room}`); }
     const fresh = s.log.filter((e) => e.ts > logSeen);
     for (const e of fresh) out(`  ▸ ${e.who}${e.chat ? ':' : ''} ${e.text}`);
     if (fresh.length) logSeen = Math.max(...s.log.map((e) => e.ts));
@@ -279,7 +297,7 @@ function runCmd(bridge, line) {
     out(`⚠ tab not seen for ${Math.round(bridge.idle() / 1000)}s — commands queue until it is back`);
   }
   switch (cmd) {
-    case 'help': return out(HELP);
+    case 'help': return console.log(HELP);
     case 'quit': return process.exit(0);
     case 'hand':
       if (!s.hand.length) return out('(empty hand)');
@@ -396,4 +414,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((err) => { console.error(err); process.exit(1); });
-module.exports = { Bridge };
+module.exports = { Bridge, out, clean };

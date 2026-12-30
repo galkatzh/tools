@@ -236,7 +236,7 @@ function scanT(v, types, at = '') {
 function testReduction() {
   section('(1) the per-viewer reduction, every row of §5d (spec §5b, §5d)');
   const R = room(), H = R.H, it = R.it;
-  ok(H.state.v === STATE_V && STATE_V === 6 && PROTO === 6 && MAX_VIS === 8, `PROTO 6, STATE_V 6, MAX_VIS 8 (${PROTO}, ${STATE_V}, ${MAX_VIS})`);
+  ok(H.state.v === STATE_V && STATE_V === 6 && PROTO === 7 && MAX_VIS === 8, `PROTO 7, STATE_V 6, MAX_VIS 8 (${PROTO}, ${STATE_V}, ${MAX_VIS})`);
   ok(J(Object.fromEntries(Object.entries(H.state.players).map(([p, pl]) => [pl.name, pl.seatId ?? null]))) === J({ Alice: 'south', Bob: 'north', Carol: 'east', Mallory: null }),
     'Alice sits south, Bob north, Carol east, Mallory watches');
   // a shown piece, a piece hidden from everyone, a card, a bag: the same to everyone, no override
@@ -1640,7 +1640,7 @@ function indepSeats() {
 // --- (6′) MIGRATE[5] -------------------------------------------------------------------
 function indepMigrate() {
   section('(6′) MIGRATE[5]: a v5 save becomes v6 and nothing else changes; private fields are saved as they are (spec §5h; D262)');
-  ok(STATE_V === 6 && PROTO === 6 && MAX_VIS === 8 && typeof MIGRATE[5] === 'function' && MIGRATE[6] === undefined, `STATE_V 6, PROTO 6, MAX_VIS 8, MIGRATE[5] the last step (${STATE_V}, ${PROTO}, ${MAX_VIS})`);
+  ok(STATE_V === 6 && PROTO === 7 && MAX_VIS === 8 && typeof MIGRATE[5] === 'function' && MIGRATE[6] === undefined, `STATE_V 6, PROTO 7, MAX_VIS 8, MIGRATE[5] the last step (${STATE_V}, ${PROTO}, ${MAX_VIS})`);
   const S = stage();
   S.job(HOST, { t: 'flip', id: VID.t1 }); // (a piece hidden from everyone: what a v5 table can hold)
   const save = (T) => structuredClone({ ...T.H.snapshot(), decks: T.H.state.decks, boxes: T.H.state.boxes, boxSrc: T.H.state.boxSrc });

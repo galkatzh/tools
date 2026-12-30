@@ -378,7 +378,21 @@ Built on the stack mapped out in [`../mdmath/COLLAB-DESIGN.md`](../mdmath/COLLAB
 - **Transport**: Trystero WebRTC, signaling over public Nostr relays — no
   server, no accounts. The room id + password live in the invite link's hash
   and never reach any server. `window.CARDTABLE_RELAYS` overrides the relay
-  list (used by the tests, which run a tiny local NIP-01 relay).
+  list (used by the tests, which run a tiny local NIP-01 relay). The room
+  id is the fingerprint of the host's signing key (24 hex digits), and every
+  host message is signed with it: an invitation whose id is anything else
+  is refused with a notice, since nothing at such a table could be checked.
+- **The page's policy**: `index.html` carries a Content-Security-Policy
+  (a `<meta>`, since GitHub Pages sends no headers): script only from this
+  site and the library files it names on the CDN, by path and version
+  (`cdn.jsdelivr.net`: Trystero, the QR code, the zip reader — a library
+  moved to another version needs its path there, and `tests/parse.js`
+  fails until it has one), no inline script, connections only to this site, to relays
+  over `wss:` and to this computer (the terminal bridge), images only from
+  this site or the browser's own memory. The rules Worker starts from a
+  blob so it runs under the same policy. The page refuses to run inside
+  another page's frame. [SECURITY.md](SECURITY.md) says who is trusted with
+  what, and what the last audit found.
 - **Host as authority** (§3.1 of the design doc): the room opener's tab holds
   the authoritative state. Guests broadcast actions; the host applies them and
   sends each guest a personalized view — the public table, everyone's hand
@@ -424,6 +438,12 @@ Built on the stack mapped out in [`../mdmath/COLLAB-DESIGN.md`](../mdmath/COLLAB
   runs them again.
 - **Identity**: players get a persistent random id in `localStorage`, so a
   reloaded guest reclaims their hand (WebRTC peer ids change per page load).
+  A seat is held by a key, and each table gets its own: the browser keeps
+  one secret that never leaves it and shows a host only what that secret
+  makes of the table's id (an HMAC), so the host of one table holds nothing
+  that opens a seat at another. A seat taken before Card Table did this
+  moves to the new key the next time its player returns (the browser proves
+  it held the old one without sending it).
   Every guest action carries that id + nickname, and the host registers the
   sender on *any* action — so a lost join handshake can't permanently mute a
   guest. Until a state addressed to it arrives, a guest repeats its hello
@@ -802,6 +822,16 @@ in the dialog and a toast, naming the file or the field ("map.png: not a
 PNG, JPEG, WebP or GIF image", "game.json: pieces[0].img names "gone.png",
 which isn't in the upload").
 
+**How much board a box may lay out.** Every board on the table is drawn in
+full, so a table draws at most 20,000 units of board: each board counts 1,
+plus 1 for each cell of its grid and each of its marks, spaces, zones and
+links (a go board is 371, the Hexfront map 387). A `setup` that lays out
+more is refused when the box is read ("setup lays out more board than a
+table draws"), and a board that would pass the limit later is refused where
+it would come onto the table. Names, labels and texts lose the characters
+that show nothing or turn a line around (the bidirectional controls,
+zero-width spaces): right-to-left text itself is kept.
+
 **Set up and Reset** are the host's. *Set up* (on a box with a layout, or
 with rules that lay the table out themselves) asks first what there is to
 decide: that it clears the table, that the rules running now are switched
@@ -1003,8 +1033,10 @@ sight.
 Play from a terminal — or script a player. A browser tab can't listen on a
 port, but it can happily connect out to one: `node cli.js <invite-url>` (or
 `python3 cli.py <invite-url>`, both dependency-free) starts a tiny bridge
-server on `127.0.0.1` and prints a URL. Open it in a tab and the tab pairs
-with your terminal: it mirrors its view over (hand with indices, table,
+server on `127.0.0.1` and prints a URL. Open it in a tab, answer **Allow**
+to "Let a terminal play this seat?" (asked once per tab and bridge: a link
+is anyone's to write, and this one hands the seat to whatever answers that
+port), and the tab pairs with your terminal: it mirrors its view over (hand with indices, table,
 players, live log, the face-up top of each pile) and executes commands it
 gets back — `hand`, `play 2 --down`, `discard 0 [pile]`, `draw`,
 `chat !bid 1H`, `btn pick0`, … Every command goes through
@@ -1111,11 +1143,20 @@ queued for a tab it hasn't heard from in 25 s.
 A terminal `play` honours the rules' face-down requirement (CAH answers go
 face down without `--down`), text cards print once, in full, and nothing
 other players wrote (names, cards, log lines) can put control characters —
-screen clears, title or clipboard escape sequences — on your terminal.
+screen clears, title or clipboard escape sequences — on your terminal, turn
+a line around (the bidirectional controls are stripped with them) or start
+a line of its own: the REPLs print through `out()`, which shows a line
+break inside a remote text as ` ⏎ `. The state a bot reads is cleaned the
+same way before it sees it; a bot that prints what the table says should
+print through `out()` too (`from cli import out`, or `require('./cli.js').out`),
+as `cah-bot.py` does.
 
 Security shape: the bridge binds localhost only and every request carries a
 token minted by the CLI — without it, any website you have open could drive
-your table through that local port (requests without the token get a 403).
+your table through that local port (requests without the token get a 403,
+and a request line that is no URL a 400). The tab takes a `~cli~` only in
+the shape the CLI prints (a port of this computer and a token of letters
+and digits); anything else is ignored with a notice.
 Invite links and QR codes are rebuilt from the room id, so the private
 bridge fragment in your URL never leaks to other players. Localhost is
 exempt from HTTPS mixed-content blocking in Chrome and Firefox; Safari may
@@ -1134,7 +1175,33 @@ refuse the `https → http://127.0.0.1` fetch.
   one connection, so no peer can relay them to pose as the host and collect
   seat keys). The **host** still sees everything — its tab holds the
   authoritative state — so the host has to be someone the table trusts,
-  like the dealer at a home game.
+  like the dealer at a home game. What a host can't do is reach past the
+  game: what it sends is typed before a guest's page draws it, and a seat
+  key is good for its table alone.
+- This is not an anonymous service. Everyone at a table is connected to
+  everyone else directly (WebRTC), so **each player's browser learns the
+  others' IP addresses**; the signaling relays see that a table exists
+  (a hash of its id), the addresses that join it and when — never the
+  password, the cards or the chat; the public STUN servers WebRTC asks for
+  a route (Google's and Cloudflare's) and the library CDN see that an
+  address opened a table. A browser keeps one
+  player id for every table, so a host recognises a player who comes back
+  (that is how a seat is kept) — and two hosts who compare notes can tell
+  it is the same browser. A name is not an identity: two players may take
+  the same one, and only the seat tells them apart. Play with people you
+  would give your address to; a VPN hides it from them.
+- Everything a browser keeps — the tables it hosts with their signing keys,
+  its seat secret, decks and boxes — is in this site's storage, which every
+  app on the same site shares, and in the clear for anyone with the
+  device. There is no button that forgets one table: clearing the site's
+  data forgets them all (export what you want to keep first).
+- The libraries come from a CDN without integrity hashes (this repository
+  has no build step to pin them with). The page's policy keeps a changed
+  library from loading script from anywhere else or talking to a server of
+  its choosing over HTTP, but it would still run in the page.
+- Tables opened before Card Table signed its messages (a table id that is
+  not 24 hex digits) can no longer be joined: their host can still open and
+  export one in the browser that saved it.
 - The table always starts fitted to the smaller screen dimension; zoom and
   pan are per-player remedies, not persisted between reloads.
 - Browsers: current Chrome, Edge, Firefox and Safari, and Safari on iOS
@@ -1155,9 +1222,10 @@ refuse the `https → http://127.0.0.1` fetch.
   the site's service workers; it freezes the built-ins the engine shares
   with the script, and the engine's own modules (which a script could
   `import()`), before the script runs; and it reads only the host's own
-  messages. That is defence in depth rather than a sandbox:
-  dynamic `import()` can't be removed without headers GitHub Pages can't
-  set, so a script could still load code or reach a server. The host's page checks
+  messages. That is defence in depth rather than a sandbox: the Worker
+  runs under the page's policy, so a script's `import()` loads nothing
+  but this site's own files and the library files the page itself uses —
+  no server of its author's, no other package on the CDN. The host's page checks
   each action's changes again where the script can't reach, and refuses
   them whole: every field as the engine writes it, the rules' state
   through the engine's gates, and against who acted — no player appears,
@@ -1166,7 +1234,11 @@ refuse the `https → http://127.0.0.1` fetch.
   sent it, and every log line and chat line speaks only for the player
   whose action it was (or for the rules). A
   runaway loop no longer freezes the host's tab (the watchdog stops it
-  within about 5 s). A script sees every hidden card and
+  within about 5 s), and a script that takes the whole tab down while it
+  runs (by using up its memory) doesn't run again when the table is
+  reopened: the host is told, the rules are off and the game is as it was
+  saved. (One that brings the tab down after its job has answered leaves no
+  mark: the table reopens with the rules on, for the host to switch off.) A script sees every hidden card and
   piece, so what it tells one player (`t.tell`, a hint, `t.secret`) may
   reveal it: the engine refuses a selection of a piece hidden from the
   player selecting it, but beyond that, what a script reveals is its

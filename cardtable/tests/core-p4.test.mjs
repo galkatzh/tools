@@ -474,7 +474,7 @@ function testDedupMigrate() {
   section('(6) MIGRATE[4]: v4 → v5, lastSetup kept, rules.box absent');
   const v4 = { v: 4, seq: 3, table: { shape: 'round', w: 1300, h: 1300 }, seats: null, boardSeq: 0, zMax: 0, items: {}, players: {}, keys: {}, log: [], guestDeckChars: 0, lastSetup: 'abcd0001', rules: { code: '({})', name: 'R', enabled: false, data: {}, public: {}, asks: {}, secret: {} } };
   const m = MIGRATE[4](json(v4));
-  ok(STATE_V === 6 && PROTO === 6 && m.v === 5 && m.lastSetup === 'abcd0001' && !('box' in m.rules) && canon(migrate(json(v4))) === canon(MIGRATE[5](json(m))), `v ${m.v}, lastSetup kept, no rules.box; migrate() goes on with MIGRATE[5] (Phase 5)`);
+  ok(STATE_V === 6 && PROTO === 7 && m.v === 5 && m.lastSetup === 'abcd0001' && !('box' in m.rules) && canon(migrate(json(v4))) === canon(MIGRATE[5](json(m))), `v ${m.v}, lastSetup kept, no rules.box; migrate() goes on with MIGRATE[5] (Phase 5)`);
 
   section('(6) Reset after a save/load round trip: lastSetup and rules.box are saved');
   const S = room(HOST, 'Alice', [[BOB, 'Bob']]), bid = S.add(HOST, gameDef()).id;

@@ -187,7 +187,7 @@ function testGrid() {
   const accepted = off.filter(([g, s]) => grid.parseAddr(g, s) !== null).map(([, s]) => s);
   ok(!accepted.length, `parseAddr refuses what is no cell of the grid (off it, or not an address): ${accepted.join(' ') || 'none accepted'}`);
   ok([null, undefined, 4, {}, ['e', 4]].every((v) => grid.parseAddr(ch, v) === null), 'parseAddr(non-string) is null, never a throw');
-  ok(grid.MODULE_V === core.MODULE_V && core.MODULE_V === 1 && core.PROTO === 6, `grid.js exports MODULE_V like core.js (${grid.MODULE_V}, ${core.MODULE_V}); PROTO is 6 (Phase 5: ${core.PROTO})`);
+  ok(grid.MODULE_V === core.MODULE_V && core.MODULE_V === 1 && core.PROTO === 7, `grid.js exports MODULE_V like core.js (${grid.MODULE_V}, ${core.MODULE_V}); PROTO is 7 (the security audit's: a seat key per room, D325: ${core.PROTO})`);
   const wide = { type: 'square', cols: 26, rows: 3, cell: 10, x: 0, y: 0, labels: 'chess' }, goWide = { type: 'square', cols: 25, rows: 3, cell: 10, x: 0, y: 0, snap: 'point', labels: 'go' };
   ok(grid.formatAddr(wide, 25, 0) === 'z3' && grid.formatAddr(goWide, 24, 2) === 'Z1' && P(goWide, 'z1') === '{"c":24,"r":2}', 'the widest boards: chess to z (26 columns), go to Z (25)');
 }

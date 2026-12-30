@@ -156,6 +156,10 @@ async function start(opts = {}) {
         (err) => { console.error('[cdn]', err.message); return route.abort(); }));
       // CARDTABLE_TEST: the app exposes window.__ct (act, view, hand, log, perf).
       await ctx.addInitScript((r) => { window.CARDTABLE_RELAYS = [r]; window.CARDTABLE_TEST = true; }, o.relay || relayUrl);
+      // A tab opened on a terminal bridge's link asks its player first (app.js cliAllowed, D329). The suites'
+      // tabs have said yes — the app's own memory of that answer, set as a reload finds it — unless `o.askCli`:
+      // then the question shows, and the test answers it.
+      if (!o.askCli) await ctx.addInitScript(() => { const m = /~cli~([^~]+)/.exec(location.hash); if (m) sessionStorage.setItem('ct-cli', decodeURIComponent(m[1])); });
       // (the context emits 'page' for every tab, newPage()'s own before it resolves)
       ctx.on('page', (tab) => {
         tab.on('console', (m) => {

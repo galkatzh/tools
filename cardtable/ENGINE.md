@@ -244,8 +244,12 @@ they are off, no Worker exists.
   host takes from the Worker; that a script can't reword them rests on the
   freeze.) That is defence in depth, not a sandbox — a script sees every
   hidden card and can tell it in game (`t.tell`), so enabling one is an
-  act of trust, and dynamic `import()` can't be taken away (README, honest
-  limits). `console.log`
+  act of trust. The Worker starts from a blob, so it runs under the page's
+  Content-Security-Policy: a dynamic `import()` of anything but this
+  site's own files and the library files the page itself loads is refused
+  (its promise rejects) — no server of the script author's, no other
+  package on the library CDN (README, honest limits; SECURITY.md).
+  `console.log`
   goes to the Worker's console in devtools; `window` is the Worker's
   global scope, with the page globals a template needs copied in — today
   `window.CAH_CARDS`, the CAH card texts (`WORKER_GLOBALS` in `app.js`).
@@ -342,6 +346,10 @@ A thin wrapper over the table's existing ops (today in `core.js`):
   naming those hooks (`t.data is too large (N chars, max 4,000,000)`). A
   value the save can't copy in `t.data` or `t.public` (a function, a DOM
   node) disables the rules too, and both keep only their JSON part.
+  `t.public` goes to every screen with every snapshot, and whole with each
+  change of it, so it is held to 200,000 characters as JSON (`t.public is
+  too large (N chars, max 200,000)`: the rules disable, as for `t.data`).
+  Keep what only the script reads in `t.data`.
 - **Ops — the complete primitive set**, mirroring everything `apply()` can
   do (the switch bodies get refactored into named helpers — `opDeal`,
   `opShuffle`, … — used by both the switch and this API):
@@ -404,7 +412,9 @@ A thin wrapper over the table's existing ops (today in `core.js`):
   `t.tell(pid, msg)` (targeted toast — a bridged tab also hands it to its
   terminal/bot as `note: …`; `pid` must be a player at the table, or it
   throws "t.tell: no player …"), `t.announce(msg)` (a big banner on
-  every screen, also logged), `t.win(winners, msg)` (sets
+  every screen, also logged; at most 20 in one action — further ones
+  stay log lines, with a console warning — and one action leaves
+  at most 10,000 notices, banners and other effects in all), `t.win(winners, msg)` (sets
   `public.winners`, rendered by the engine as 🏆 on the winners' seat
   labels — the generic way any game declares its outcome), scripted
   `buttons` (global, per-player, or host-only), and
@@ -851,7 +861,18 @@ with the table), so nobody can fill the host's browser storage.
   on joining or reloading into a finished game); `badges` ({pid: text}) appends per-player text to seat
   labels (chip stacks, scores, tricks won — any game's counters);
   `buttons` renders a scripted-button row (visibility per button), and
-  clicks route back to `onButton` via a `rulesBtn` action;
+  clicks route back to `onButton` via a `rulesBtn` action. What
+  `buttons()` returns is checked: nothing or any falsy value for no buttons
+  (`t.data.over && [...]`), else a list of at most 50 `{id, label, pid?}`
+  — `id` a string or a number of 1 to 64 characters (it is what a
+  terminal bot sends back), `label` a string or a number (cut to 30
+  characters), `pid` a player id or left out; control and invisible
+  characters are stripped from both. Any other shape fails the hook
+  ("buttons() returned a button that isn't {id, label, pid?} …"), and the
+  rules switch off saying so. A script that writes these conventions into
+  `t.public` itself is not checked there, so the page shows only what is
+  well formed — a turn that names no player id, a badge that is not text
+  (cut to 60 characters) or a button of another shape is simply not shown;
   `facedown` (`true`, or a list of pids) forces those players' hand-play
   face-down mode on — their 🂠 toggle shows locked (🔒, tooltip "the rules
   require…") — for secret plays such as CAH submissions; unset, the
@@ -1060,6 +1081,10 @@ not in the 📜 dropdown.
   section).
 - No sandbox beyond the Worker's: a script is trusted code that sees every
   hidden card ("Running in a Worker").
+- A table draws at most 20,000 units of board (README, "Game boxes"):
+  `t.newBox` takes any board type, but `t.spawn` of a board that would
+  pass the limit is refused like any other cap ("🚫 The table holds as
+  much board as it can draw").
 
 ## Implementation map
 

@@ -95,7 +95,7 @@ class Bridge:
                 if url.path == '/state':
                     body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
                     try:
-                        prev, bridge.state = bridge.state, json.loads(body)
+                        prev, bridge.state = bridge.state, clean(json.loads(body))
                     except ValueError as e:
                         print(f'bad state payload: {e}', file=sys.stderr)
                         return self._cors(400, b'"bad json"')
@@ -343,11 +343,32 @@ def spot(args):
     return ' '.join(args), None, None
 
 
+# The characters a terminal obeys or hides, which no table text keeps: the C0
+# and C1 controls (ESC sequences clear the screen, set the title, write the
+# clipboard) but the newline, and the ones that turn the text after them
+# around or show nothing (U+202E and its kin, zero-width spaces).
+UNSAFE = re.compile('[\x00-\x09\x0b-\x1f\x7f-\x9f\u00ad\u061c\u115f\u1160\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]')
+
+
+def clean(v):
+    """The tab's state as every program here reads it: each string without the
+    UNSAFE characters, all the way down. Names, cards, log lines and button ids
+    come from other players (and from the host), and a bot that prints one
+    with print() is as safe as the REPL."""
+    if isinstance(v, str):
+        return UNSAFE.sub('', v)
+    if isinstance(v, list):
+        return [clean(x) for x in v]
+    if isinstance(v, dict):
+        return {UNSAFE.sub('', k): clean(x) for k, x in v.items()}
+    return v
+
+
 def out(s):
-    """Prints table text: names, cards and log lines come from other players, and
-    their control characters (ESC sequences: clear screen, set title, OSC 52
-    clipboard writes) must never reach the terminal. Newlines stay."""
-    print(re.sub(r'[\x00-\x09\x0b-\x1f\x7f-\x9f]', '', str(s)))
+    """Prints one line of table text: without the UNSAFE characters, and with a
+    line break inside it (a card's text may hold one) shown as ⏎, so nothing a
+    player wrote starts a line of its own that reads as the table's."""
+    print(UNSAFE.sub('', str(s)).replace('\n', ' ⏎ '))
 
 
 def need(args, n, usage):
@@ -375,7 +396,7 @@ def run_cmd(bridge, line):
     if s is not None and bridge.idle() > STALE_S and cmd not in ('help', 'quit'):
         out(f'⚠ tab not seen for {round(bridge.idle())}s — commands queue until it is back')
     if cmd == 'help':
-        out(HELP)
+        print(HELP)
     elif cmd == 'quit':
         raise SystemExit
     elif cmd == 'hand':
@@ -518,7 +539,8 @@ def repl(bridge):
 
     def on_state(s, prev):
         if prev is None:
-            out(f"\n✅ tab connected: {s['name']} ({s['role']}) in room {s['room']}")
+            print()
+            out(f"✅ tab connected: {s['name']} ({s['role']}) in room {s['room']}")
         for e in s['log']:
             if e['ts'] > seen[0]:
                 sep = ':' if e.get('chat') else ''

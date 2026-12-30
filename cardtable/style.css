@@ -816,6 +816,10 @@ dialog ul { margin: 0; padding-left: 18px; line-height: 1.6; font-size: 14px; }
 #box-ask p { margin: 0 0 4px; font-size: 14px; line-height: 1.45; }
 #box-ask menu { flex-wrap: wrap; }
 #box-ask .main { background: #059669; }
+/* The terminal bridge's question (app.js cliAllowed): the same quiet sheet. */
+#cli-ask { width: min(440px, calc(100vw - 24px)); }
+#cli-ask p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
+#cli-ask .main { background: #059669; }
 #box-ask[data-kind="trust"] .main { background: #7c3aed; }
 @media (pointer: coarse) { #box-dialog button, #box-ask button, #deck-to-box { min-height: 44px; } #deck-to-box { min-width: 44px; } }
 #box-dialog .box-err, #box-progress, #box-x-msg { scroll-margin: 12px 0 80px; } /* (scrolled into view above the sticky Close) */

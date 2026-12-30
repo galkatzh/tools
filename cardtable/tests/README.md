@@ -51,13 +51,17 @@ node t-smoke.js         # one suite, output on the terminal
   other into flaky timeouts, so a second run waits for the first.
 - Each suite's log is kept in `out/<suite>.log` until the next run; failing
   checks are listed with the log's path.
-- `parse.js` parse-checks `app.js`, `rules-worker.js` (a Worker app.js
+- `parse.js` parse-checks `boot.js` (which `index.html` loads, and which
+  imports `app.js`), `app.js`, `rules-worker.js` (a Worker app.js
   starts by URL, never imports) and every local module they import as real
   ES modules (a stray `await` or a duplicate export fails there, not in a
   browser). Local imports carry the code version (`./core.js?v=1`, see
   `MODULE_V` in `core.js`); the check fails one that doesn't, and an
-  `index.html` that loads `app.js` or `style.css` without it (D306), then
-  reads the file by its path, as the test server does.
+  `index.html` that loads `boot.js` or `style.css` without it (D306), then
+  reads the file by its path, as the test server does. It also fails an
+  `index.html` with an inline script (the page's policy, D330, would not
+  run it) and a module that names a file on the library CDN which that
+  policy's `script-src` does not list (the browser would refuse it).
 
 ## Add a suite
 
@@ -1139,8 +1143,9 @@ Mallory's own crafted answers travel there), and Bob's bodies for
 everybody else's texts. After each case and every Enable, the Worker's
 `workerDigest()` must equal the host's `digest()` (§3f.3). The escapes: a
 survey of the Worker's globals (logged), a server outside the table (a
-local HTTP server: dynamic `import()` reaching it is README's stated limit;
-any other API reaching it, or OPFS keeping a file, fails), the script's
+local HTTP server: any API reaching it fails — dynamic `import()` too since
+D330, which this row recorded as README's stated limit before — as does
+OPFS keeping a file), the script's
 own `postMessage` (a `done`, a `ready` while evaluated), its own
 `self.onmessage`, a `MessageEvent` it dispatches to its own Worker (a fake
 act of Bob's with the next job's id, and one with an id never posted), a
@@ -3576,14 +3581,122 @@ Presence checks are unchanged; a count now counts what the app said.
   page's log is exactly its three notices, once each, in order (round 2's
   recorder: three failures, six entries each).
 
+## The security audit (D323–D334)
+
+[`../SECURITY.md`](../SECURITY.md) part 4 lists the findings; SPEC §9 D323
+to D334 the decisions (D334: what a second pass over the fixes found). Three suites hold a regression for each fix. Each
+was run against the commit before the fixes (a `git archive` of it, served
+through `APP_ROOT`; the Node suite copied into that tree) and fails there:
+`core-audit.test.mjs` 26 checks, `t-audit-page.js` 26, `t-audit-term.js`
+18.
+
+- **`core-audit.test.mjs`** (Node). (1) D323: `viewFromSnap`,
+  `applyViewPatch` and `bodyItems` drop an item, a player or a hand entry
+  that is not one of the public forms (a count that is markup, a `null`,
+  an owner that is a number), say so on `console.error`, and fold the rest;
+  junk `rules` fold as typed; a log entry whose actor, text or time is
+  not one, an effect without a text actor and a banner that is not text
+  are dropped the same way (`viewEffects`, D334). (2) D327: `rulesPublic` over junk of every
+  type; `cleanButtons` accepts the documented shape, cuts, strips, and
+  throws for the rest; a script whose `buttons()` returns junk switches the
+  rules off naming `buttons()`, while a falsy return is no buttons and a
+  press over a script's own malformed `t.public.buttons` is refused, not
+  thrown (D334). (3) D328: `t.public` over 200,000
+  characters; the 21st banner of one action is a log line and the script
+  runs on, a group action announcing once a piece included (D334; banners
+  the app has not taken yet from an earlier action are not held against the
+  next); a patch with more effects than a job leaves. (4) D326: `boardLoad`; a box whose setup lays out more than
+  20,000 is refused by `cleanBox` with the count, `forEachSeat` counted per
+  seat; the run-time refusal where a board comes onto the table; boards in
+  a bag cost nothing; `checkPatch` refuses a patch that adds one. (5) D324:
+  `cleanName`, `str` and `cleanBox` over bidirectional controls and
+  invisible characters, right-to-left letters and emoji joiners kept, no
+  leading 📜 behind a joiner — nor behind any character that shows nothing
+  (a combining mark, a tag, the Braille blank), and no name made of those
+  alone (D334).
+- **`t-audit-page.js`** (browser; a `fakeHost` raw peer makes a signing
+  key, opens the room its fingerprint names and signs what it sends).
+  (1) D323: a signed snapshot and a signed patch whose pile count is an
+  `<img onerror>` run nothing in the guest's page (`window.__pwn` unset,
+  no such element), the malformed item is dropped and said, the well-formed
+  ones draw; rules conventions of any shape don't stop the page; a body
+  with a log line, an effect and a banner that are not text, and a card of
+  the deck `__proto__`, draws its well-formed part and throws nothing
+  (D334). (2) D325:
+  one browser shows two hosts two different seat keys; an impostor holding
+  the key Bob showed another table is refused Bob's seat (planted as the
+  old slot and as the new secret); a seat bound to a pre-D325 key moves to
+  the new key by its proof, once, and the old key no longer opens it.
+  (3) D331: `#room~abc~…` and a 16-hex id are refused with their banners.
+  (4) D331: the page in an `<iframe>` shows the banner and loads no app.
+  (5) D330: the policy is in the page; an inline handler and an inline
+  script don't run; `fetch`, an `<img>`, a `<script>` and an `import()` of
+  another server don't reach it (a local HTTP server counts requests); a
+  package the app does not use is refused from the library CDN, asked for
+  by the page and by a rules script in its Worker, while a library the app
+  does use loads (the suite answers that address itself, so nothing goes
+  to the network either way).
+  (6) D325: with localStorage full, a guest joins and plays and a host
+  opens a table, each told what it costs. (7) D325: bots named `Botty`
+  and `Botty-key` keep four different slots, none holding another's
+  value, and the slot where `Botty` kept its pre-D325 seat key is left as
+  it was (D334). (8) D332: the mark is set while a job runs and gone after; a
+  reload keeps the rules on; the renderer killed mid-job (CDP `Page.crash`)
+  comes back with the rules off, the notice, the log line and the mark
+  spent; Enable works again.
+- **`t-audit-term.js`** (browser and both CLIs). (1) `GET //` gets a 4xx
+  from `cli.js` and `cli.py`, and each serves the next request. (2) A
+  state with escape sequences, bidirectional controls and line breaks in
+  names, chat and keys reaches a bot cleaned; `out()` prints one line with
+  ` ⏎ `; `cah-bot.py` prints through `out`. (3) D329: malformed `~cli~`
+  values (a path, a host, a leading zero, a space in the token, port
+  99999, no token) are ignored with the notice and no request to any port; a well-formed one shows
+  `#cli-ask` before any request, "No" sends nothing and is asked again on
+  reload, "Allow" connects and a reload does not ask again, another token
+  asks afresh.
+
+**Mechanism changes, no check weakened:** `h.js` `env.page(label, {askCli})`:
+by default the harness answers the bridge question for a suite's tab (it
+plants the app's own memory of "Allow", `sessionStorage['ct-cli']`, as a
+reload finds it), so the CLI suites run unattended; `askCli: true` leaves
+the question to the suite. `core-p2`…`core-p5` assert `PROTO` 7.
+`t-sec.js` and `t-p1-store.js` read the seat secret from `ct-secret`.
+`t-p3-attack.js` reads `CTRL`'s source off the module and expects the
+`import()` row to be refused. `t-final-cli.js` expects a line break inside
+a remote text as ` ⏎ `. `t-p1-review.js`'s "order" row asks that Carol
+applied more than 50 patches in order; the host used to move cards for a
+fixed 7 seconds, which on a machine busy with the other suites was 66 and
+79 moves in two full runs (240 alone), fewer than the row needs once her
+join is taken off. The host now moves on, a second at a time and 30 at
+most, until she has taken more than 50: the same row, no longer a measure
+of the machine. (The committed code fares the same under equal load: with
+eight busy loops beside it, 60 and 90 patches against this tree's 97 and
+98.)
+
+**What the audit's full runs showed of the timing rows** (four runs of
+`./run-all.sh`; each suite named here passes when run alone):
+`t-p4-select.js`'s "B19: the host's apply ≤ 15 ms" is one cold sample of
+one group move in the browser. Alone it read 4.4 to 16.7 ms over 18 runs
+of the commit before the audit (two over the limit) and 4.3 to 18.2 ms
+over 17 runs of this tree (two over); in three of the four full runs it
+read 15.5, 47.2 and 20.2 ms. `T.apply` itself is the same code and the
+same cost on both (`core-p4-bench.mjs`: p95 4.2 to 4.9 ms). The B4 rows of
+`t-p1-bench.js` failed in one run and its drag crashed in another. And
+`t-final-sec.js` once ran into its 600 s limit in the last D318 section:
+`final-lib.js`'s `knocker` waits without a limit for the host's first
+message, on a machine loaded with the other suites.
+
 ## Storage and images (Phase 1B)
 
 The host saves in IndexedDB (`../store.js`, database `cardtable` v1: stores
 `saves` {room, ts, v, state} or {room, ts, lost}; `catalog` {room, id, kind:
 'deck', deck} or {room, id, kind: 'box', box, src, by?} keyed [room, id]
 (decks and boxes share one id space); `assets` {h, mime, size, data, used} keyed by
-the image's SHA-256). localStorage keeps only `ct-pid*`, `ct-name`,
-`ct-hostkey-*`, `ct-sort`, `ct-handh` and `ct-pending-<room>`; a legacy
+the image's SHA-256). localStorage keeps only `ct-pid*`, `ct-secret*`
+(the seat secret a room's key is made from, D325; a `ct-pid…-key` is a
+seat key from before it, read once more to prove an old seat), `ct-name`,
+`ct-hostkey-*`, `ct-sort`, `ct-handh`, `ct-pending-<room>` and, while a
+rules job runs, `ct-rules-busy-<room>` (D332); a legacy
 `ct-save-<room>` / `ct-decks-<room>` is migrated on the host's next boot
 (planting one still works).
 

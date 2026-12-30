@@ -67,7 +67,7 @@ import { BOXES } from './templates.js?v=1';
 export const MODULE_V = 1;
 /** The wire protocol: actions carry it as `_v`, host bodies as `v`; a peer
  *  on another version is refused loudly rather than misread. */
-export const PROTO = 6;
+export const PROTO = 7;
 /** The host state's schema version (state.v), the newest MIGRATE target. */
 export const STATE_V = 6;
 
@@ -241,9 +241,17 @@ export const deckOverBudget = (used, cost) => (used + cost > GUEST_DECK_CHARS
 export const boxOverBudget = (used, cost) => (used + cost > GUEST_DECK_CHARS
   ? `this table's budget for guests is full (${Math.round((GUEST_DECK_CHARS - used) / 1e3)} kB left) — ask the host to add it` : '');
 // Control characters (C0, DEL, C1) never reach a page or the terminal bridge:
-// a peer's ESC sequences could clear or spoof a bridge user's terminal.
-// CTRL_NL spares the newline, for multi-line card texts.
-export const CTRL = /[\u0000-\u001f\u007f-\u009f]/g, CTRL_NL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g;
+// a peer's ESC sequences could clear or spoof a bridge user's terminal. Nor
+// do the characters that show nothing or turn the text around them (D324):
+// the bidirectional controls (U+202E mirrors the rest of a line — a log row,
+// the trust dialog's warning), the marks, and the invisible ones a name
+// could hide behind (soft hyphen, zero-width space, word joiner, the Hangul
+// fillers, the BOM). Right-to-left letters stay, and so do the joiners
+// scripts and emoji are written with (U+200C, U+200D), the variation
+// selectors and a flag's tags. CTRL_NL spares the newline, for multi-line
+// card texts.
+const UNSEEN = '\\u00ad\\u061c\\u115f\\u1160\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u3164\\ufeff\\uffa0\\ufff9-\\ufffb';
+export const CTRL = new RegExp(`[\\u0000-\\u001f\\u007f-\\u009f${UNSEEN}]`, 'g'), CTRL_NL = new RegExp(`[\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f${UNSEEN}]`, 'g');
 /** Text `v` (non-empty), its control characters (`strip`) taken out, cut to `n` characters; else undefined. */
 export const str = (v, n, strip = CTRL) => (typeof v === 'string' && v ? v.replace(strip, '').slice(0, n) : undefined);
 /** A chat message `msg` (a peer's) as its log line reads ('' for none). */
@@ -316,8 +324,13 @@ export function assetRefs(decks, boxes = {}) {
 /** Text from a peer: a string as is, a number as its digits, anything else
  *  empty (String() of a crafted {"toString": 1} would throw). */
 export const peerText = (v) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
-/** Player names: plain text, bounded, and never dressed up as the 📜 Rules actor. */
-export const cleanName = (s) => peerText(s).replace(CTRL, '').replace(/^[\s📜]+/u, '').trim().slice(0, 24);
+/** Player names: plain text, bounded, never blank and never dressed up as
+ *  the 📜 Rules actor. A name starts at its first character that shows: the
+ *  scroll, and what shows nothing before it, go — CTRL's, and what CTRL keeps
+ *  for the writing that needs it inside a text (joiners, selectors, tags,
+ *  combining marks: every default-ignorable, format and mark character), with
+ *  the Braille blank and the musical null note (D324). */
+export const cleanName = (s) => peerText(s).replace(CTRL, '').replace(/^[\s\p{Default_Ignorable_Code_Point}\p{Cf}\p{M}\u2800\u{1D159}📜]+/u, '').trim().slice(0, 24);
 /** The name a joining player's empty name takes ('' for none: `0` too, unlike
  *  a rename's cleanName) — ensurePlayer's, and what checkPatch holds a
  *  Worker's _join to: one expression, so the two can't drift apart (D152). */
@@ -971,6 +984,23 @@ function cleanSetup(list, types, seats, deckNames = []) {
 }
 /** The item ids setup `list` (cleaned) asks for (its entries' `id`s). */
 const setupIds = (list) => list.flatMap((e) => (e.group ? setupIds(e.group) : e.id ? [e.id] : []));
+/** What a board of type `ty` costs every screen to draw (D326): 1, and 1
+ *  for each cell of its grid and each of its marks, spaces, zones and links
+ *  — every board on the table is drawn in full, its own copy. 0 for any
+ *  other type. */
+export function boardLoad(ty) {
+  if (ty?.kind !== 'board') return 0;
+  const B = ty.board || {}, g = B.grid;
+  return 1 + (g ? g.cols * g.rows + (g.marks?.length || 0) : 0) + (B.spaces?.length || 0) + (B.zones?.length || 0) + (B.links?.length || 0);
+}
+/** The most board a table draws: the boardLoad of all its boards together.
+ *  A go board is 371, Hexfront's map 387; 20 boards of 1,000 labelled spaces
+ *  each fill it (measured: 200 such boards, which the item caps alone let a
+ *  73 kB box lay out, froze every tab for 11 s and took 3 GB, D326). */
+export const MAX_BOARD_LOAD = 20000;
+/** The boardLoad of the boards setup `list` (cleaned, of a box with `types`) lays out, with `perSeat` seats for each forEachSeat. */
+export const setupBoardLoad = (list, types, perSeat) => list.reduce((n, e) => n + (e.forEachSeat ? perSeat * setupBoardLoad(e.forEachSeat, types, perSeat)
+  : e.group ? setupBoardLoad(e.group, types, perSeat) : e.piece !== undefined ? (e.count ?? 1) * boardLoad(types[e.piece]) : 0), 0);
 /** How many items setup `list` (cleaned) spawns, with `perSeat` seats for each forEachSeat. */
 export const countSetup = (list, perSeat) => list.reduce((n, e) => n + (e.forEachSeat ? perSeat * countSetup(e.forEachSeat, perSeat)
   : e.group ? countSetup(e.group, perSeat) : e.hands ? 0 : e.count ?? 1), 0);
@@ -1038,6 +1068,8 @@ export function cleanBox(b) {
     // (forEachSeat is counted once per named seat here; loadBox counts again with the real seats)
     const n = countSetup(setup, o.seats?.length || 1);
     if (n > MAX_SETUP_ITEMS) R.fail('setup', `places too many items (${n}, max ${MAX_SETUP_ITEMS})`);
+    const load = setupBoardLoad(setup, o.types, o.seats?.length || 1);
+    if (load > MAX_BOARD_LOAD) R.fail('setup', `lays out more board than a table draws (${load} grid cells, spaces, zones and links over all its boards, max ${MAX_BOARD_LOAD})`);
     o.setup = setup;
   }
   if (R.has('rules')) { // a script, shown as it is (a textarea's value): never markup
@@ -1448,6 +1480,13 @@ export const AGG_MIN = 4, AGG_NAMES = 8;
 const AGG_VERB = { placed: 'placed', removed: 'removed', turned: 'turned', counted: 'counted', locked: 'locked', unlocked: 'unlocked', owner: 'set the owner of', hid: 'hid', revealed: 'revealed', vis: 'changed who sees' };
 /** The most t.data may hold, as JSON (checked as a job's hooks end: spec §3f.4). */
 export const DATA_MAX_CHARS = 4e6;
+/** The most t.public may hold, as JSON (D328): it rides every snapshot to
+ *  every screen, and each change of it goes to all of them whole. */
+export const PUBLIC_MAX_CHARS = 2e5;
+/** The most effects one job leaves (D328: each is sent to every screen). */
+export const MAX_EFFECTS = 10000;
+/** The most banners (t.announce) one job shows (D328). */
+export const MAX_ANNOUNCE = 20;
 /** select (spec §3c): at most this many per second per player reach onSelect. */
 export const SELECT_PER_SEC = 5;
 /** t.hint: at most this many items and spaces in all. */
@@ -2020,19 +2059,111 @@ function viewSeats(s) {
     return null;
   }
 }
+// What a body shows is typed here, where a view folds it (D323): the page
+// draws a view's items, players and rules as the engine writes them — a
+// count into markup, a coordinate into a style — so a host that signs
+// `n: "<img …>"` must not get it that far. A host is trusted with the game,
+// never with the page; what fails is dropped, loudly, and the rest folds.
+/** The first of `o`'s fields that isn't what a public form holds, or
+ *  undefined: `counts` whole numbers from 0, `texts` strings, `flags` true
+ *  or false — each only where present. */
+const badField = (o, counts, texts, flags) => counts.find((k) => o[k] !== undefined && !(Number.isInteger(o[k]) && o[k] >= 0))
+  ?? texts.find((k) => o[k] !== undefined && typeof o[k] !== 'string') ?? flags.find((k) => o[k] !== undefined && typeof o[k] !== 'boolean');
+/** Why `it` isn't an item as a host shows one (pubItem's forms, and the
+ *  `vis` form of a piece this player sees), or ''. */
+function viewItemProblem(it) {
+  if (!isObj(it) || !['c', 'p', 'g', 's', 'b'].includes(it.k)) return 'not an item';
+  if (!['x', 'y', 'rot', 'z'].every((k) => Number.isFinite(it[k]))) return 'x, y, rot and z must be numbers';
+  const { b, top, vis } = it, bad = badField(it, ['n', 'i', 'f'], ['d', 't', 'owner', 'name', 'at', 'box'], ['up', 'lock', 'hand']);
+  if (bad) return `its ${bad} is not one`;
+  if (b != null && typeof b !== 'string') return 'its back is not one';
+  if (vis !== undefined && !(Array.isArray(vis) && vis.every((r) => typeof r === 'string'))) return 'its vis is not a list';
+  if (top == null) return '';
+  return !isObj(top) || badField(top, ['i', 'f'], ['d', 't'], ['up']) || (top.b != null && typeof top.b !== 'string') ? 'its top is not a card or a piece' : '';
+}
+/** Why `pl` isn't a player as a host shows one (pubPlayer's), or ''. */
+function viewPlayerProblem(pl) {
+  if (!isObj(pl) || typeof pl.name !== 'string') return 'not a player';
+  const bad = badField(pl, ['handCount'], ['color', 'seatId'], ['online']);
+  return bad ? `its ${bad} is not one` : pl.seat == null || Number.isFinite(pl.seat) ? '' : 'its seat is not one';
+}
+/** Map `o` from the wire without the entries `problem` names (dropped, and said). */
+function viewMap(o, problem, what) {
+  const m = dict(o);
+  for (const id in m) {
+    const why = problem(m[id]);
+    if (why) { console.error(`dropped a malformed ${what} from the host (${id.slice(0, 24)}): ${why}`, m[id]); delete m[id]; }
+  }
+  return m;
+}
+/** List `l` from the wire without the entries `ok` refuses (dropped, and said). */
+function viewList(l, ok, what) {
+  const all = Array.isArray(l) ? l : [], list = all.filter(ok);
+  if (list.length < all.length) console.error(`dropped malformed ${what} the host sent`, l);
+  return list;
+}
+/** A hand from the wire: its cards and pieces (memberProblem). */
+const viewHand = (l) => viewList(l, (m) => !memberProblem(m), 'entries of the hand');
+/** Log entries from the wire: {p, txt, ts, …} — an actor and a line of text, at a time (logRow's). */
+const viewLog = (l) => viewList(l, (e) => isObj(e) && typeof e.p === 'string' && typeof e.txt === 'string' && Number.isFinite(e.ts), 'log entries');
+/** What a body shows for a moment, as the page shows it (D323): `fx`, the
+ *  effects {p, id?, …} — the actor a name bulb names, the item it stands
+ *  over — and `ann`, the banners' texts. */
+export const viewEffects = (d) => ({
+  fx: viewList(d.fx, (f) => isObj(f) && typeof f.p === 'string' && (f.id === undefined || typeof f.id === 'string'), 'effects'),
+  ann: viewList(d.ann, (m) => typeof m === 'string', 'banners'),
+});
+/** The rules as a host shows them ({name, enabled, public, wants?, strict?}), or null. */
+const viewRules = (r) => (isObj(r) ? { name: typeof r.name === 'string' ? r.name : '', enabled: r.enabled === true, public: isObj(r.public) ? r.public : {},
+  ...(Array.isArray(r.wants) && { wants: texts(r.wants) }), ...(r.strict === true && { strict: true }) } : null);
+/** The conventions the page reads of a rules script's t.public (ENGINE.md
+ *  §4), whatever a script or a host put there (D327): `turn` and `winners`
+ *  lists of player ids, `badges` text by player id, `buttons` [{id, label,
+ *  pid?}] (cleanButtons' shape), `facedown` true or a list of player ids,
+ *  `winSeq` a number. Rules off, or none: all empty. */
+export function rulesPublic(rules) {
+  const pub = (rules?.enabled && isObj(rules.public) && rules.public) || {}, ids = (v) => (Array.isArray(v) ? v : [v]).filter((p) => typeof p === 'string');
+  return {
+    turn: ids(pub.turn), winners: Array.isArray(pub.winners) ? ids(pub.winners) : [], winSeq: num(pub.winSeq),
+    badges: Object.fromEntries(Object.entries(isObj(pub.badges) ? pub.badges : {}).filter(([, b]) => ['string', 'number'].includes(typeof b)).map(([p, b]) => [p, String(b).replace(CTRL, '').slice(0, BADGE_MAX)])),
+    buttons: (Array.isArray(pub.buttons) ? pub.buttons : []).filter((b) => isObj(b) && typeof b.id === 'string' && typeof b.label === 'string' && (b.pid === undefined || typeof b.pid === 'string')),
+    facedown: pub.facedown === true || (Array.isArray(pub.facedown) && ids(pub.facedown)),
+  };
+}
+/** The longest badge a seat label shows (a script's t.public.badges entry: longer is cut). */
+export const BADGE_MAX = 60;
+/** The most buttons a rules script shows, and the longest id and label of one (cleanButtons). */
+export const MAX_BUTTONS = 50, BUTTON_ID_MAX = 64, BUTTON_LABEL_MAX = 30;
+/** What a script's buttons() returned, as the engine keeps it in
+ *  t.public.buttons (spec §3e, D327): at most MAX_BUTTONS of {id, label,
+ *  pid?} — id and label text without control characters (an id is what a
+ *  terminal bot prints and sends back), a pid a string. Nothing, or anything
+ *  falsy (`t.data.over && [...]`), is no buttons. Throws a TypeError naming
+ *  what is wrong: the hook failed, and the rules go off saying so. */
+export function cleanButtons(v) {
+  if (!v) return [];
+  if (!Array.isArray(v) || v.length > MAX_BUTTONS) throw new TypeError(`buttons() must return a list of at most ${MAX_BUTTONS} buttons`);
+  return v.map((b) => {
+    const id = isObj(b) && ['string', 'number'].includes(typeof b.id) ? String(b.id).replace(CTRL, '') : '';
+    if (!id || id.length > BUTTON_ID_MAX || !['string', 'number'].includes(typeof b.label) || !(b.pid == null || b.pid === false || typeof b.pid === 'string')) {
+      throw new TypeError(`buttons() returned a button that isn't {id, label, pid?} (an id of 1 to ${BUTTON_ID_MAX} characters, a label, a player id)`);
+    }
+    return { id, label: String(b.label).replace(CTRL, '').slice(0, BUTTON_LABEL_MAX), ...(b.pid ? { pid: b.pid } : {}) };
+  });
+}
 /** Body `d`'s items, each as this player is to hold it: its own `vis`
  *  form (an object) where the body brings one for an id of its `items`,
- *  else the shared one (spec §5b). */
+ *  else the shared one (spec §5b) — the malformed dropped (viewItemProblem). */
 function bodyItems(d) {
   const items = dict(d.items), vis = dict(d.vis);
   for (const id in items) if (isObj(vis[id])) items[id] = vis[id];
-  return items;
+  return viewMap(items, viewItemProblem, 'item');
 }
 /** A guest's whole view from a snapshot body. */
 export function viewFromSnap(d) {
   return {
     seq: d.seq, boot: d.boot, host: d.host, table: d.table ? viewTable(d.table) : roundTable(), seats: viewSeats(d.seats), handy: !!d.handy,
-    rules: d.rules ?? null, items: bodyItems(d), players: dict(d.players), log: trimLog(entries(d.log)), hand: Array.isArray(d.hand) ? d.hand : [],
+    rules: viewRules(d.rules), items: bodyItems(d), players: viewMap(d.players, viewPlayerProblem, 'player'), log: trimLog(viewLog(d.log)), hand: viewHand(d.hand),
     ask: viewAsks(d.ask), hint: viewHint(d.hint), sec: d.sec ?? null,
   };
 }
@@ -2061,13 +2192,13 @@ export function applyViewPatch(V, d) {
     if (!items.has(id)) items.set(id, V.items[id]);
     delete V.items[id];
   }
-  for (const [p, pl] of Object.entries(dict(d.players))) { players.set(p, V.players[p]); V.players[p] = pl; }
-  if ('rules' in d) V.rules = d.rules;
+  for (const [p, pl] of Object.entries(viewMap(d.players, viewPlayerProblem, 'player'))) { players.set(p, V.players[p]); V.players[p] = pl; }
+  if ('rules' in d) V.rules = viewRules(d.rules);
   if ('table' in d) V.table = viewTable(d.table);
   if ('seats' in d) V.seats = viewSeats(d.seats);
   if ('handy' in d) V.handy = !!d.handy;
-  if (Array.isArray(d.log)) V.log = trimLog(V.log.concat(entries(d.log)));
-  if (Array.isArray(d.hand)) V.hand = d.hand;
+  if (Array.isArray(d.log)) V.log = trimLog(V.log.concat(viewLog(d.log)));
+  if (Array.isArray(d.hand)) V.hand = viewHand(d.hand);
   if ('ask' in d) V.ask = viewAsks(d.ask);
   if ('hint' in d) V.hint = viewHint(d.hint);
   if ('sec' in d) V.sec = d.sec ?? null;
@@ -3028,6 +3159,17 @@ export function createTable(host, env = {}) {
   const privy = (p, it) => !it.vis?.length || seen(p, it);
   /** Room for k more items (MAX_ITEMS); a save above it still loads. */
   const cap = (p, k = 1) => itemCount() + k <= MAX_ITEMS || no(p, `🚫 The table is full (${MAX_ITEMS.toLocaleString('en-US')} items)`);
+  /** The boardLoad of every board on the table (pieces of a board type, whichever side shows). */
+  const boardsLoad = () => {
+    let n = 0;
+    for (const [t, ids] of byType) { const w = boardLoad(typeOf(t)); if (w) for (const id of ids) if (host.items[id].k === 'g') n += w; }
+    return n;
+  };
+  /** Room to draw one more board of type ref `t` (MAX_BOARD_LOAD, D326), for
+   *  actor p; any other type passes. Asked wherever a piece comes onto the
+   *  table: a board may lie in a hand, a pile, a bag or a supply, which draw
+   *  none of it. */
+  const boardRoom = (p, t) => { const w = boardLoad(typeOf(t)); return !w || boardsLoad() + w <= MAX_BOARD_LOAD || no(p, '🚫 The table holds as much board as it can draw'); };
   /** Room for k more entries in player q's hand (MAX_HAND), for actor p. */
   const handRoom = (p, q, k = 1) => host.players[q].hand.length + k <= MAX_HAND
     || no(p, `🚫 ${p === q ? 'Your' : 'That'} hand is full (${MAX_HAND.toLocaleString('en-US')})`);
@@ -3067,7 +3209,7 @@ export function createTable(host, env = {}) {
       pl.hand.push(entryOf(c));
       logEvent(actor, `dealt a ${piece ? 'piece' : 'card'} from ${label(pile)} to ${pl.name || 'a player'}`);
     } else {
-      if (!cap(actor)) return false;
+      if (!cap(actor) || (piece && !boardRoom(actor, c.t))) return false;
       const at = nextTo(pile), up = !!o.up || (piece && mustShow(c.t)), x = num(o.x, at.x), y = num(o.y, at.y);
       const it = piece ? pieceOf(c, !up) : { k: 'c', rot: 0, d: c.d, i: c.i, up };
       it.rot = turned(it, o.rot);
@@ -3266,6 +3408,7 @@ export function createTable(host, env = {}) {
     const pl = own(host.players, q), c = pl.hand[idx];
     if (!cap(actor)) return false;
     const piece = !isCard(c);
+    if (piece && !boardRoom(actor, c.t)) return false;
     if (piece && mustShow(c.t)) up = true;
     const it = piece ? pieceOf(c, !up) : { k: 'c', rot: 0, d: c.d, i: c.i, up };
     const { w, h } = size(it), x = num(o.x, host.table.w / 2 - w / 2), y = num(o.y, host.table.h / 2 - h / 2);
@@ -3394,7 +3537,7 @@ export function createTable(host, env = {}) {
         if (to.k === 's' ? to.t !== it.t : !stackable(it, to, k)) return no(actor, "🚫 Those don't stack together");
       }
       if (!mayHandle(actor, to)) return false;
-    } else if (!cap(actor) || !mayPlace(actor, nu, X, Y)) return false;
+    } else if (!cap(actor) || !boardRoom(actor, nu.t) || !mayPlace(actor, nu, X, Y)) return false;
     touch(id);
     it.n -= k;
     if (it.n < 2) delete it.n;
@@ -3461,7 +3604,7 @@ export function createTable(host, env = {}) {
       return { hand: true, ...entryOf(nu) };
     }
     const at = nextTo(s), X = num(x, at.x), Y = num(y, at.y);
-    if (!cap(actor) || !mayPlace(actor, nu, X, Y, po)) return false;
+    if (!cap(actor) || !boardRoom(actor, nu.t) || !mayPlace(actor, nu, X, Y, po)) return false;
     place(nu, X, Y, po);
     const nid = put(mint(host.items), nu);
     logEvent(actor, `took ${oneLabel(nu)} from ${label(s)}${toAt(nu)}`);
@@ -3486,7 +3629,9 @@ export function createTable(host, env = {}) {
     const at = nextTo(bag), k = drawFrom(id, bag), m = bag.of[k], X = num(x, at.x), Y = num(y, at.y);
     const nu = pieceOf(m, m.up === false);
     // (a draw is never refused for what it drew — its draw stays pending, D114, so the refusal would say what the
-    //  next one is: a piece with no hidden side lands shown, and no private zone acts on it, D278)
+    //  next one is: a piece with no hidden side lands shown, and no private zone acts on it, D278 — but for a board
+    //  the table has no room to draw, D326: that it is a board is all the refusal says)
+    if (!hand && !boardRoom(actor, m.t)) return false;
     if (!typeOf(m.t)?.back) po = { ...po, unzoned: true };
     touch(id);
     bag.of.splice(k, 1);
@@ -3696,6 +3841,7 @@ export function createTable(host, env = {}) {
     const n = countSetup(list, host.seats ? host.seats.length : ranked.length);
     if (n > MAX_SETUP_ITEMS) return `it places too many items (${n.toLocaleString('en-US')}, max ${MAX_SETUP_ITEMS.toLocaleString('en-US')})`;
     if (itemCount() + n > MAX_ITEMS) return `the table would hold more than ${MAX_ITEMS.toLocaleString('en-US')} items`;
+    if (boardsLoad() + setupBoardLoad(list, box.types, host.seats ? host.seats.length : ranked.length) > MAX_BOARD_LOAD) return 'it lays out more board than the table draws';
     for (const [q, k] of hands) if (host.players[q].hand.length + k > MAX_HAND) return `${host.players[q].name || 'a player'}'s hand would hold more than ${MAX_HAND.toLocaleString('en-US')}`;
     return '';
   }
@@ -4720,7 +4866,8 @@ export function createTable(host, env = {}) {
       case 'rulesBtn': {
         // The engine enforces what the script offered: a button the player
         // can't see (another player's, or one that just went away) is refused.
-        const b = (host.rules?.enabled && host.rules.public.buttons || []).find((x) => x.id === peerText(a.id));
+        // (read as the page reads them, rulesPublic: a script may have written t.public.buttons itself, D327)
+        const b = rulesPublic(host.rules).buttons.find((x) => x.id === peerText(a.id));
         if (!b || (b.pid && b.pid !== p)) { // nothing happened: no hooks, no new state
           console.warn('refused rules button', a.id, 'from', p);
           notify(p, '🚫 That button is not available to you right now');
@@ -4796,6 +4943,8 @@ export function createTable(host, env = {}) {
    *  in the same step, so two claims of one seat can't both pass; keys never
    *  leave the host (nor reach a rules Worker). */
   const bindKey = (p, key) => !!key && !own(host.keys, p) && !!(host.keys[p] = key);
+  /** Moves player p's seat to `key`: the app took the proof of the key it was bound to (app.js oldProofs, D325). */
+  const rebindKey = (p, key) => { host.keys[p] = key; };
   /** Registers player p, who just sent an action with this name and seat
    *  key: binds the key (bindKey), and — when p is new, was offline or has no
    *  name yet — runs the `_join` job (seated, named, "joined the table",
@@ -4936,7 +5085,7 @@ export function createTable(host, env = {}) {
     const r = tryHook(name, ...args);
     try {
       if (r.err) throw r.err;
-      if (name === 'buttons' && 'v' in r) host.rules.public.buttons = (r.v || []).map((b) => ({ id: String(b.id), label: String(b.label).slice(0, 30), ...(b.pid ? { pid: b.pid } : {}) }));
+      if (name === 'buttons' && 'v' in r) host.rules.public.buttons = cleanButtons(r.v);
     } catch (err) {
       rollbackTo(J.cp);
       hookFailed(`${name}()`, err);
@@ -4961,6 +5110,7 @@ export function createTable(host, env = {}) {
   function gateProblem(json, was) {
     const n = json.data.length;
     if (n > DATA_MAX_CHARS) return `t.data is too large (${n.toLocaleString('en-US')} chars, max ${DATA_MAX_CHARS.toLocaleString('en-US')})`;
+    if (json.public.length > PUBLIC_MAX_CHARS) return `t.public is too large (${json.public.length.toLocaleString('en-US')} chars, max ${PUBLIC_MAX_CHARS.toLocaleString('en-US')}: it is sent to every screen — keep the game's own state in t.data)`;
     for (const k of VALUE_FIELDS) { const why = valueProblem(k, json[k] === was?.[k]); if (why) return why; }
     if (json.asks !== was?.asks) { const why = asksProblem(host.rules.asks); if (why) return `t.ask: ${why}`; }
     return '';
@@ -5067,7 +5217,7 @@ export function createTable(host, env = {}) {
     const drop = (why, err) => console.error(`saved game state: ${why} — dropped`, ...(err ? [err] : []));
     const out = { asks: {}, secret: nullProto(null) };
     for (const k of ['data', 'public']) {
-      const v = s[k] ?? {}, why = !isObj(v) ? `t.${k} is not an object` : notJSON(v, `t.${k}`) || (k === 'data' && JSON.stringify(v).length > DATA_MAX_CHARS ? 't.data is too large' : '');
+      const v = s[k] ?? {}, why = !isObj(v) ? `t.${k} is not an object` : notJSON(v, `t.${k}`) || (JSON.stringify(v).length > (k === 'data' ? DATA_MAX_CHARS : PUBLIC_MAX_CHARS) ? `t.${k} is too large` : '');
       if (why) { bad++; drop(why); }
       out[k] = why ? {} : v;
     }
@@ -5389,6 +5539,11 @@ export function createTable(host, env = {}) {
     announce(msg) {
       const text = String(msg).slice(0, 200);
       logEvent(RULES, `📣 ${text}`);
+      // A job shows MAX_ANNOUNCE banners (each covers every screen, D328); the
+      // rest stay log lines — a group action's onAction may announce once a
+      // piece. Counted from where this job's journal opened: what an earlier
+      // job left for the app to drain is not this one's.
+      if (J && effects.slice(J.frames[0].effects).filter((e) => e.t === 'ann').length >= MAX_ANNOUNCE) { console.warn(`t.announce: more than ${MAX_ANNOUNCE} banners in one action — this one is a log line only`, text); return; }
       emit({ t: 'ann', msg: text });
     },
     /** Declares winner(s): 🏆 on their seats (public.winners) + an announcement.
@@ -5547,7 +5702,7 @@ export function createTable(host, env = {}) {
       if (o.up === false && !ty.back) throw new TypeError(`t.spawn: ${type} has no back, so it can't lie face down`);
       if (o.lock !== undefined && typeof o.lock !== 'boolean') throw new TypeError('t.spawn: lock must be true or false');
       if (o.rot !== undefined && !Number.isFinite(o.rot)) throw new TypeError('t.spawn: rot must be a number');
-      if (!cap(RULES)) return false;
+      if (!cap(RULES) || (as === 'piece' && !boardRoom(RULES, type))) return false;
       const it = { k: as === 'supply' ? 's' : 'g', t: type, f, rot: 0, ...(o.up === false && { up: false }), ...(vis.length && { vis }), ...(o.n > 1 && { n: o.n }), ...(owner && { owner }), ...((o.lock ?? ty.kind === 'board') && { lock: true }) };
       it.rot = turned(it, o.rot);
       place(it, ...scriptSpot('t.spawn', it, o.at));
@@ -6042,7 +6197,7 @@ export function createTable(host, env = {}) {
       if (!(k in r)) continue;
       let n; // (a structured clone keeps a Map, a Date — and a cycle, which JSON can't write)
       try { n = JSON.stringify(r[k])?.length; } catch (err) { return `t.${k} is not JSON (${String(err.message).split('\n')[0]})`; }
-      if (k === 'data' && n > DATA_MAX_CHARS) return 't.data is too large';
+      if (n > (k === 'data' ? DATA_MAX_CHARS : PUBLIC_MAX_CHARS)) return `t.${k} is too large`;
       const why = notJSON(r[k], `t.${k}`);
       if (why) return why;
     }
@@ -6150,6 +6305,10 @@ export function createTable(host, env = {}) {
       if (why) refuse(`a patched item (${id.slice(0, 24)}) is malformed: ${why}`);
     }
     if (count > Math.max(had, MAX_ITEMS)) refuse(`the patch leaves more than ${MAX_ITEMS} items on the table`);
+    // (the boards it brings, drawn in full on every screen: within MAX_BOARD_LOAD, D326 — read by type, whatever z they claim)
+    const types = { ...host.boxes, ...Object.fromEntries(boxes.map(([id, r]) => [id, r.box])) }, loadOf = (it) => (it?.k === 'g' ? boardLoad(typeAt(types, it.t)) : 0);
+    const load0 = boardsLoad(), load = items.reduce((n, [id, it]) => n + loadOf(it) - loadOf(own(host.items, id)), load0);
+    if (load > Math.max(load0, MAX_BOARD_LOAD)) refuse('the patch leaves more board on the table than it draws');
     for (const [q, pl] of entries('players')) {
       const why = playerProblem(pl), old = own(host.players, q), mine = q === p;
       if (why) refuse(`a patched player (${who(q)}) is malformed: ${why}`);
@@ -6200,6 +6359,8 @@ export function createTable(host, env = {}) {
       : (a.t === 'setup' && s.lastSetup === a.box) || (a.t === 'reset' && s.lastSetup === host.lastSetup) || (a.t === 'loadBox' && s.lastSetup === laidOut(a, boxes))))) refuse('the script set the last setup outside a setup');
     for (const k of ['refresh', 'refreshHands']) if (s[k] !== undefined && !(Array.isArray(s[k]) && s[k].length <= MAX_ITEMS && s[k].every((x) => typeof x === 'string'))) refuse(`the patch's ${k} is malformed`);
     const raw = out?.effects ?? [];
+    // (each effect goes to every screen: a job's are bounded, and its banners more so, D328)
+    if (Array.isArray(raw) && (raw.length > MAX_EFFECTS || raw.filter((e) => e?.t === 'ann').length > MAX_ANNOUNCE)) refuse(`the script left more than ${MAX_EFFECTS.toLocaleString('en-US')} effects, or ${MAX_ANNOUNCE} banners`);
     const effects = Array.isArray(raw) ? raw.map((e) => (isObj(e) && own(EFFECTS, e.t)?.(e)) || refuse("the script's effects are malformed")) : refuse("the script's effects are malformed");
     if (out?.error !== undefined && !(isObj(out.error) && typeof out.error.hook === 'string' && typeof out.error.message === 'string')) refuse("the script's error is malformed");
     const said = job ? speakerProblem(log, effects, p, a) : '';
@@ -6434,7 +6595,7 @@ export function createTable(host, env = {}) {
     get rulesError() { return lastRulesError; },
     /** Whether a rules hook is running now (spec §3f.7: the facade is live only then). */
     get inHook() { return inHook > 0; },
-    apply, join, bindKey, open, resume, mayAct, rulesChars, publicItems, publicPlayers, unsaveable, drag, exportBox,
+    apply, join, bindKey, rebindKey, open, resume, mayAct, rulesChars, publicItems, publicPlayers, unsaveable, drag, exportBox,
     /** Player p's last connection closed (the _leave job). True if they had a seat (now offline). */
     leave: (p) => apply(p, { t: '_leave' }),
     /** Fires the script timers that are due (the _tick job); true if any ran. */

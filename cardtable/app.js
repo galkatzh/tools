@@ -28,7 +28,7 @@ import {
   cleanDeck, cleanDeckV1, cleanBox, isBuiltin, deckOverBudget, assetRefs, cleanName, standardDeck, cardName, pieceName, faceLabel, createTable,
   MODULE_V as CORE_V, PROTO, STATE_V, PUBLIC_ACTIONS, HOST_ACTIONS, MAX_ROLL, MAX_N, MAX_BAG, MAX_HAND, MAX_PILE, SIG, sealText, sharedText, spliceBody, viewFromSnap, applyViewPatch, roundTable, FELT,
   tableBoards, snapTo, snapAt, snaps, displayAddr, resolveAddr, liveFx, countSetup, checkTransportBox, boxOverBudget, publicBox, groupIds, GROUP_OPS, clampShift, MAX_GROUP,
-  zonesUnder, PLACEHOLDER, tooDeep, tokens,
+  zonesUnder, PLACEHOLDER, tooDeep, tokens, rulesPublic, viewEffects,
 } from './core.js?v=1';
 import { MODULE_V as GRID_V, turn, spotOf, fromLocal, toLocal } from './grid.js?v=1';
 import * as pieces from './pieces.js?v=1';
@@ -123,11 +123,14 @@ window.addEventListener('unhandledrejection', (e) => {
 //    public key (first 12 bytes of SHA-256 → 24 hex), and the host signs every
 //    message it sends. Guests check signature + fingerprint against the id in
 //    their invite link, so no other peer can impersonate the host, rewrite the
-//    log, swap card faces, or demote the real host. (Rooms created before this
-//    scheme have 16-hex ids and run unsigned, as they always did.)
+//    log, swap card faces, or demote the real host. (A room created before
+//    this scheme has a 16-hex id and nothing signed: only its host's browser
+//    still opens it, to export it — nobody joins one, D331.)
 //  • Seat ownership: each player holds a secret key that is only ever sent to
 //    the authenticated host; the host binds it to the seat on first contact,
-//    so a guest can't claim someone else's (publicly visible) player id.
+//    so a guest can't claim someone else's (publicly visible) player id. The
+//    key is the room's own (roomKeys, D325): a host learns nothing it could
+//    show another table's host.
 //  • Data hygiene: decks pass one sanitizer (images by hash only, strict
 //    color grammar, size caps) before anything renders them, and image bytes
 //    are checked (type, size, pixel size, hash) before any peer stores them.
@@ -144,14 +147,15 @@ let hostKey = null;                // guest: { k, key } once the host's key chec
 /** Creates the signing key for a brand-new room; returns the room id (its fingerprint). */
 async function newHostKey() {
   const kp = await crypto.subtle.generateKey(ALG, true, ['sign', 'verify']);
-  const id = await fingerprint(await crypto.subtle.exportKey('raw', kp.publicKey));
-  localStorage.setItem(`ct-hostkey-${id}`, JSON.stringify({
-    pub: await crypto.subtle.exportKey('jwk', kp.publicKey), priv: await crypto.subtle.exportKey('jwk', kp.privateKey),
-  }));
+  const raw = await crypto.subtle.exportKey('raw', kp.publicKey), id = await fingerprint(raw);
+  [signKey, signPub] = [kp.privateKey, b64(raw)]; // (this page hosts with it, kept or not)
+  keep(`ct-hostkey-${id}`, JSON.stringify({ pub: await crypto.subtle.exportKey('jwk', kp.publicKey), priv: await crypto.subtle.exportKey('jwk', kp.privateKey) }),
+    "this table's host key can't be kept: reloading this tab will lose the table");
   return id;
 }
 /** Loads this room's host key (host only); false if this browser doesn't hold it. */
 async function useHostKey(id) {
+  if (signKey) return true; // (made by this page: newHostKey)
   const saved = JSON.parse(localStorage.getItem(`ct-hostkey-${id}`) || 'null');
   if (!saved) return false;
   signKey = await crypto.subtle.importKey('jwk', saved.priv, ALG, false, ['sign']);
@@ -192,19 +196,74 @@ const HASHX = (() => {
   }
   return o;
 })();
-const CLI = HASHX.cli ? { port: HASHX.cli.split('-')[0], token: HASHX.cli.split('-')[1] || '' } : null;
+/** The terminal bridge a "~cli~PORT-TOKEN" names — a port of this computer
+ *  and the bridge's token, nothing else (D329: the link is anyone's to
+ *  write, and what it names gets this seat) — or null, a malformed one said. */
+const CLI = (() => {
+  if (!HASHX.cli) return null;
+  const m = /^([1-9]\d{0,4})-([0-9A-Za-z]{1,64})$/.exec(HASHX.cli);
+  if (m && +m[1] <= 65535) return { port: m[1], token: m[2] };
+  console.error('malformed "~cli~" in the URL: not PORT-TOKEN', HASHX.cli);
+  toast('Ignored a malformed "~cli~" in the URL — open the link the terminal printed');
+  return null;
+})();
 const AS = HASHX.as ? [...HASHX.as].slice(0, 24).join('') : null; // code points: never split an emoji
 
 // Stable player identity across reloads (a Trystero peerId changes per page
 // load). "~as~Name" bots get their own identity slot so a bot tab never
-// collides with the human playing in the same browser.
-const pidKey = AS ? `ct-pid-as-${AS}` : 'ct-pid';
-const pid = localStorage.getItem(pidKey) || rand(8);
-localStorage.setItem(pidKey, pid);
-// The seat's secret: proves to the host that this browser owns `pid` (which
-// everyone can see). Sent to the authenticated host only — see act().
-const seatKey = localStorage.getItem(`${pidKey}-key`) || rand(16);
-localStorage.setItem(`${pidKey}-key`, seatKey);
+// collides with the human playing in the same browser. (A bot called "X-key"
+// would have, as its slot, the one where bot X kept its seat key before keys
+// were per room, D325: its slot ends in a "~", which no name holds.)
+const pidKey = AS ? `ct-pid-as-${AS}${AS.endsWith('-key') ? '~' : ''}` : 'ct-pid';
+/** What this browser keeps under localStorage key `k` when it matches `re`
+ *  — else a fresh value, kept there. A browser whose storage is full plays
+ *  on with it until the tab closes, and is told so (boot). */
+let unkept = false;
+function kept(k, re, fresh) {
+  let v = localStorage.getItem(k);
+  if (typeof v === 'string' && re.test(v)) return v;
+  v = fresh();
+  try { localStorage.setItem(k, v); } catch (err) { console.error(`keeping ${k} in this browser's storage failed`, err); unkept = true; }
+  return v;
+}
+/** Keeps `v` under localStorage key `k`; a browser that can't (its storage
+ *  is full) is told what that costs (`cost`), and the page goes on. */
+function keep(k, v, cost) {
+  try { localStorage.setItem(k, v); } catch (err) {
+    console.error(`keeping ${k} in this browser's storage failed`, err);
+    toast(`This browser's storage is full — ${cost}`);
+  }
+}
+const KEY_RE = /^[0-9a-f]{32}$/;
+const pid = kept(pidKey, PID_RE, () => rand(8));
+// The seat's secret proves to a host that this browser owns `pid` (which
+// everyone can see). It never leaves this browser: each room gets its own
+// key made from it (roomKeys), sent to that room's authenticated host only
+// — see act(). (Its slot shares no name with a bot's pid slot, whatever the
+// bot is called: "ct-secret…", never "ct-pid-as-…".)
+const seatSecret = kept(AS ? `ct-secret-as-${AS}` : 'ct-secret', KEY_RE, () => rand(16));
+let seatKey = '';   // this room's seat key (roomKeys, from boot)
+let seatWas = null; // the proof of the key this browser sent every room before (roomKeys), if it had one
+/** This browser's keys for room `id` (D325) — seatKey: HMAC-SHA-256 of the
+ *  room id under the browser's secret, 32 hex digits, so a host that turns on
+ *  its guests holds nothing another table's host takes; seatWas: for a
+ *  browser that sat down before keys were per room, a proof of the one key
+ *  it sent then (SHA-256 of it with the room id — never the key itself, and
+ *  no use in another room), by which its old host moves the seat to the new
+ *  key (the host's side: oldProofs). */
+async function roomKeys(id) {
+  const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  const k = await crypto.subtle.importKey('raw', enc(seatSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  seatKey = hex(await crypto.subtle.sign('HMAC', k, enc(`cardtable seat ${id}`)));
+  const old = localStorage.getItem(`${pidKey}-key`);
+  seatWas = typeof old === 'string' && KEY_RE.test(old) ? await keyProof(old, id) : null;
+}
+/** The proof of seat key `key` for room `id` (roomKeys). */
+const keyProof = async (key, id) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc(`cardtable seat was ${id} ${key}`)))].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+/** Host: player id → the proof of the key its save binds to that seat
+ *  (keyProof), for the seats bound before keys were per room: a returning
+ *  player who shows one is moved to their new key (the gate in connect). */
+const oldProofs = new Map();
 let myName = AS || localStorage.getItem('ct-name') || `Player-${pid.slice(0, 4)}`;
 
 // --- game state -----------------------------------------------------------
@@ -223,7 +282,8 @@ let myName = AS || localStorage.getItem('ct-name') || `Player-${pid.slice(0, 4)}
 //         {…, n, top}, no hidden ids or types); `hand` is this player's own.
 let role = null, roomId, password, room = null;
 let sendAct, sendState, sendDecks, sendBoxes, sendNote, sendRules, stateSend, sendAsset; // (set by connect())
-let decks = {}, boxes = {}, boxInfo = {};
+// (maps without a prototype: a host's item may name any deck or box, "__proto__" too, and reads of them find only what was sent)
+let decks = Object.create(null), boxes = Object.create(null), boxInfo = Object.create(null);
 let T = null;
 let view = viewFromSnap({ seq: 0, boot: 0 });
 let peerPid = {};    // host only: Trystero peerId -> stable player id
@@ -488,7 +548,7 @@ function act(a) {
     knock();
     return Promise.resolve({ ok: false, error: 'waiting for the host' });
   }
-  return sendAct({ ...a, _pid: pid, _name: myName, _key: seatKey, _v: PROTO }, target).then(() => ({ ok: true }), (err) => {
+  return sendAct({ ...a, _pid: pid, _name: myName, _key: seatKey, ...(seatWas && { _was: seatWas }), _v: PROTO }, target).then(() => ({ ok: true }), (err) => {
     console.error('send failed', err);
     note('Failed to reach the host');
     return { ok: false, error: err.message };
@@ -556,6 +616,14 @@ const pageHooks = {
   call(hook) { throw new Error(`${hook}() was called on the page: rules scripts run in a Worker`); },
 };
 
+/** What every rules Worker starts from: a one-line module, in a blob, that
+ *  imports rules-worker.js. A Worker started by a network URL takes its
+ *  policy from that file's response headers, which this site's host can't
+ *  set; one started from a blob inherits the page's (index.html's
+ *  Content-Security-Policy) — so a script's import() reaches this site's
+ *  files and the library files that policy lists, and nowhere it could send
+ *  what it read (D330). */
+const WORKER_BOOT = URL.createObjectURL(new Blob([`import ${JSON.stringify(new URL(`./rules-worker.js?v=${MODULE_V}`, import.meta.url).href)};`], { type: 'text/javascript' }));
 /** Starts a rules Worker running `code` over the table as it now is (spec
  *  §3f.8). The queue waits for it (`current`). Ready, it replaces the
  *  running one and takes `job` (the host's setRules: its core logs the
@@ -566,7 +634,7 @@ const pageHooks = {
 function startWorker(code, job) {
   let w;
   try {
-    w = new Worker(new URL(`./rules-worker.js?v=${MODULE_V}`, import.meta.url), { type: 'module' });
+    w = new Worker(WORKER_BOOT, { type: 'module' });
   } catch (err) {
     console.error('could not start a rules Worker', err);
     current = { ...job };
@@ -802,11 +870,41 @@ function watchStart(ms, fire) {
   watchStop();
   Object.assign(WD, { left: ms, fire, late: false });
   if (!document.hidden) watchRun(0);
+  try { localStorage.setItem(busyKey(), '1'); } catch (err) { console.error("could not mark the rules as running: a tab that dies in this job would run them again", err); }
 }
 function watchStop() {
   clearTimeout(WD.timer);
   WD.timer = 0;
+  if (WD.fire) localStorage.removeItem(busyKey()); // (the mark of the clock that ran: the host's alone)
   WD.fire = null;
+}
+// A script that fills the memory takes the whole tab down with its Worker,
+// watchdog and all — and the reload would run it again, on the same save
+// (D332). So the script's start and each of its jobs leave a mark in this
+// browser while the watchdog's clock runs (a set and a remove: 0.01 ms, next
+// to a Worker round trip), which an answer, a stop or leaving the page
+// (pagehide) takes away. A host page that boots to find the mark, and no
+// page alive that left it (diedInRules), starts with the rules off and says
+// why (becomeHost).
+const busyKey = () => `ct-rules-busy-${roomId}`, hostLockName = () => `ct-host-${roomId}`;
+let hostLock = null; // host: lets go of this room's host lock (demote)
+let rulesDied = false; // host, at boot: the page before this one died while the script ran
+/** Host: holds this room's Web Lock for as long as this page hosts it — the
+ *  browser frees it when the page goes, however it goes, so a later page can
+ *  tell a host that died from one still open in another tab. (A second tab
+ *  waits its turn for the lock; demoted first, it never takes it.) */
+function holdHostLock() {
+  let gone = false;
+  hostLock = () => { gone = true; };
+  navigator.locks?.request(hostLockName(), () => gone || new Promise((free) => { hostLock = free; }))
+    .catch((err) => console.error("could not hold this table's host lock", err));
+}
+/** True when this room's "rules running" mark is there and the page that
+ *  left it is not: it died in that job. (Without Web Locks nothing tells, and
+ *  the mark is believed.) */
+async function diedInRules() {
+  if (!localStorage.getItem(busyKey())) return false;
+  return !(await navigator.locks?.query())?.held.some((l) => l.name === hostLockName());
 }
 /** Runs the clock again, for what is left plus `grace` ms. */
 function watchRun(grace) {
@@ -830,7 +928,7 @@ function watchFired() {
     return;
   }
   const fire = WD.fire;
-  WD.fire = null;
+  watchStop(); // (the script is stopped, not running: its mark goes too)
   fire?.();
 }
 const watchOn = () => { if (WD.fire && !WD.timer && !document.hidden) watchRun(1000); };
@@ -1055,6 +1153,8 @@ function demote() {
   bcastT = persistT = 0;
   stopWorker();
   watchStop();
+  hostLock?.();
+  hostLock = null;
   if (current?.start) { current.start.terminate(); perf.workerStops++; }
   for (const job of [...(current ? [current] : []), ...queue.splice(0)]) job.resolve?.({ ok: false, error: 'this tab is no longer the host' });
   current = null;
@@ -1201,12 +1301,13 @@ function receive(d, peer) {
   // first snapshot draws the table, the one that registers it a moment
   // later (the same items) redraws nothing.
   if (d.kind === 'snap' && perf.drawn > drawn0) { void tableEl.offsetHeight; perf.lastSnapRenderMs = performance.now() - t0; }
-  for (const f of Array.isArray(d.fx) ? d.fx : []) {
-    if (f?.live) { if (f.p !== pid) showLive(f); continue; } // (our own drag is already under our finger)
-    if (Array.isArray(f?.roll)) for (const id of f.roll) { const el = itemEls.get(id); if (el) pieces.tumble(el); } // every screen, the roller's too
-    if (f?.p !== pid) showFx(f); // own actions stay silent
+  const { fx, ann } = viewEffects(d);
+  for (const f of fx) {
+    if (f.live) { if (f.p !== pid) showLive(f); continue; } // (our own drag is already under our finger)
+    if (Array.isArray(f.roll)) for (const id of f.roll) { const el = itemEls.get(id); if (el) pieces.tumble(el); } // every screen, the roller's too
+    if (f.p !== pid) showFx(f); // own actions stay silent
   }
-  for (const msg of Array.isArray(d.ann) ? d.ann : []) showAnnounce(msg);
+  for (const msg of ann) showAnnounce(msg);
   perf.lastApplyMs = performance.now() - t0;
 }
 /** Guest: a patch didn't follow our view — ask the host for a snapshot, at
@@ -1676,7 +1777,7 @@ function connect() {
     // Nested deeper than any action needs: a copy for the rules Worker, or a
     // walk of it, would overflow the stack (D302).
     if (tooDeep(a)) { refuse(peer, 'Malformed action'); return; }
-    const { _pid: p, _name: name, _key: key, _v, ...action } = a;
+    const { _pid: p, _name: name, _key: key, _was: was, _v, ...action } = a;
     if (HOST_ACTIONS.includes(action.t)) { refuse(peer, 'Only the host can do that'); return; }
     if (!PUBLIC_ACTIONS.includes(action.t)) { refuse(peer, 'Unknown action — reload this page'); return; }
     // No action names more than MAX_GROUP items, and a group or a group drag reads only its first MAX_GROUP: cut
@@ -1687,9 +1788,11 @@ function connect() {
       : typeof key !== 'string' || key.length < 16 ? 'Missing seat key — please reload'
       : key.length > 64 ? 'Invalid seat key' // (ours are 32 characters: the host saves every one it binds, D302)
       : firstPid.has(peer) && firstPid.get(peer) !== p ? 'One seat per connection'
-      : own(T.state.keys, p) && T.state.keys[p] !== key ? 'That seat belongs to another player'
+      : own(T.state.keys, p) && T.state.keys[p] !== key && !(typeof was === 'string' && oldProofs.get(p) === was) ? 'That seat belongs to another player'
       : '';
     if (reason) { refuse(peer, reason); return; }
+    // A seat bound before keys were per room, and its player back with the proof of that key: theirs, under the room's key from now on (D325)
+    if (own(T.state.keys, p) && T.state.keys[p] !== key) { T.rebindKey(p, key); oldProofs.delete(p); persist(); }
     // Flood control prices a player's actions by their id (T.mayAct). A connection with no player yet may
     // name a fresh id each time, so its actions are priced by the connection, and only one that registers a
     // player opens a bucket for its id: a waiting connection's flood of fresh ids gets no fresh budgets and
@@ -2003,6 +2106,7 @@ function flushSave(leaving) {
 // either: a phone that switches apps or locks often hides it with no
 // pagehide, then suspends its timers and may discard it.
 window.addEventListener('pagehide', () => {
+  if (WD.fire) localStorage.removeItem(busyKey()); // (a page that leaves did not crash: D332)
   flushSave(true);
   try { room?.leave(); } catch (err) { console.error('leaving the room failed', err); }
 });
@@ -2300,7 +2404,7 @@ function flyToSeat(o, p, n) {
     const el = document.createElement('div');
     el.className = 'fly';
     el.innerHTML = `<div class="cardbox">${backHTML(o.top?.d)}</div>`;
-    el.style.cssText = `left:${to.x}px;top:${to.y}px;z-index:99999`;
+    el.style.cssText = `left:${num(to.x)}px;top:${num(to.y)}px;z-index:99999`;
     tableEl.appendChild(el);
     el.animate([{ left: `${o.x}px`, top: `${o.y}px`, transform: `rotate(${num(o.rot)}deg)` }, { opacity: 0.2, transform: 'scale(0.6)' }],
       { duration: MOTION_MS + 120, delay: k * 70, easing: 'ease-in', fill: 'backwards' }).finished
@@ -2628,13 +2732,14 @@ function inkBorder(el, c) {
   el.classList.toggle('inky', pieces.luma(c) < 60);
 }
 /** Whose move the rules wait on: public.turn is one player id or a list of them. */
-const turnOf = () => [].concat((view.rules?.enabled && view.rules.public?.turn) || []);
+const turnOf = () => rulesPublic(view.rules).turn;
+/** Text from a peer, for the page's own words to stand around: a <bdi>, so
+ *  a right-to-left name reorders nothing next to it (D324). */
+const bdi = (s) => Object.assign(document.createElement('bdi'), { textContent: s });
 /** Draws the seat labels when what they say changed, and places them
  *  (placeSeats) when they were redrawn or, with `viewMoved`, the view did. */
 function renderPlayers(viewMoved) {
-  const turn = turnOf();
-  const winners = (view.rules?.enabled && view.rules.public?.winners) || [];
-  const badges = (view.rules?.enabled && view.rules.public?.badges) || {};
+  const { turn, winners, badges } = rulesPublic(view.rules);
   // Only the host publishes online flags, so a guest marks a departed host itself.
   const hostGone = role === 'guest' && !hostPeer ? view.host : null;
   // A table drawn small (phones) gets small, see-through labels: full-size
@@ -2655,7 +2760,8 @@ function renderPlayers(viewMoved) {
       inkBorder(el, safeColor(named?.color || pl.color)); // a named seat's colour; the log keeps the player's
       // (a hand count only where hands matter: a table with hand items, or a hand that holds some)
       const cards = view.handy || pl.handCount ? ` 🂠${pl.handCount}` : '';
-      el.textContent = `${winners.includes(p) ? '🏆 ' : ''}${waited ? '⏳ ' : ''}${named ? `${named.name} — ` : ''}${pl.name || 'Player'}${cards}${badges[p] ? ` ${badges[p]}` : ''}`;
+      // (each name and badge in a <bdi>: a right-to-left one reorders nothing around it, D324)
+      el.append(`${winners.includes(p) ? '🏆 ' : ''}${waited ? '⏳ ' : ''}`, ...(named ? [bdi(named.name), ' — '] : []), bdi(pl.name || 'Player'), cards, ...(badges[p] ? [' ', bdi(badges[p])] : []));
       seatEls.push({ p, el });
     }
     for (const st of view.seats || []) {
@@ -2956,7 +3062,7 @@ new ResizeObserver(() => { if (logPinned) logEl.scrollTop = logEl.scrollHeight; 
 /** One log entry as a row's markup. */
 function logRow(e) {
   const who = actorInfo(e.p);
-  const name = `<b style="color:${safeColor(who.color)}">${esc(typeof e.n === 'string' ? e.n : who.name)}</b>`;
+  const name = `<b style="color:${safeColor(who.color)}"><bdi>${esc(typeof e.n === 'string' ? e.n : who.name)}</bdi></b>`; // (<bdi>: a right-to-left name reorders nothing after it)
   const time = `<span class="lt">${new Date(e.ts).toTimeString().slice(0, 5)}</span>`;
   return `<div class="lg${e.c ? ' chat' : ''}">${time}${name}${e.c ? ':' : ''} ${esc(e.txt)}</div>`;
 }
@@ -2991,7 +3097,7 @@ const strictRules = () => !!(view.rules?.enabled && view.rules.strict);
  *  title ("strict" when the rules are). */
 function renderRulesBtns() {
   const rules = role === 'host' ? T?.state.rules : view.rules;
-  const btns = (rules?.enabled && (rules.public?.buttons || []).filter((b) => !b.pid || b.pid === pid)) || [];
+  const btns = rulesPublic(rules).buttons.filter((b) => !b.pid || b.pid === pid);
   const sig = JSON.stringify(btns) + (rules?.enabled ? rules.name : '') + strictRules();
   if (sig === rbSig) return;
   rbSig = sig;
@@ -3265,8 +3371,8 @@ const buzz = (pattern) => navigator.userActivation?.hasBeenActive !== false && n
 
 /** The table's cues: "⏳ Your turn" (the title, the hand bar, a buzz) when the rules wait on this player, and the win celebration. */
 function renderCues() {
-  const pub = (view.rules?.enabled && view.rules.public) || {};
-  const mine = turnOf().includes(pid);
+  const pub = rulesPublic(view.rules);
+  const mine = pub.turn.includes(pid);
   if (mine !== myTurn) {
     myTurn = mine;
     document.title = mine ? `⏳ Your turn · ${baseTitle}` : baseTitle;
@@ -3278,12 +3384,11 @@ function renderCues() {
       cueT = setTimeout(() => $('turn-cue').classList.add('hidden'), 2200);
     }
   }
-  const winners = Array.isArray(pub.winners) ? pub.winners : [];
+  const { winners, winSeq: seq } = pub;
   // A win is a t.win() call (winSeq grew) or a new name in winners (a script
   // may set them directly). winSeen stays null until the first real state of
   // a running game: joining (or reloading into) a finished game, or
   // re-enabling a kept one, is not a new win.
-  const seq = num(pub.winSeq);
   if (!view.rules?.enabled) winSeen = null;
   else {
     if (winSeen && (seq > winSeen.seq || winners.some((w) => !winSeen.ids.includes(w)))) celebrate(winners.includes(pid));
@@ -3626,13 +3731,13 @@ const pileTurns = (it) => { const top = it.top || {}; return 'd' in top || 'b' i
  *  with what this player may do. */
 /** The bar's buttons: `cmd`'s, saying `text` (an icon alone is named: BAR_NAMES). */
 const barBtn = (cmd, text, cls = '') => `<button data-cmd="${cmd}"${cls ? ` class="${cls}"` : ''}${
-  BAR_NAMES[cmd] && !/\p{L}/u.test(text) ? ` aria-label="${BAR_NAMES[cmd]}" title="${BAR_NAMES[cmd]}"` : ''}>${text}</button>`;
+  BAR_NAMES[cmd] && !/\p{L}/u.test(text) ? ` aria-label="${BAR_NAMES[cmd]}" title="${BAR_NAMES[cmd]}"` : ''}>${esc(text)}</button>`;
 /** What an icon-only bar button is called, for assistive tech and as its tooltip. */
 const BAR_NAMES = { rl: 'Rotate left', rr: 'Rotate right', del: 'Remove', zoom: 'Zoom', takeHand: 'Take into your hand', none: 'Clear the selection' };
 function barFor(id, it) {
   const b = barBtn;
   const may = mayTouch(it), free = may && !it.lock, F = flagsOf(it, boxes), room = handRoom();
-  const lock = mayLock(it) ? b('lock', it.lock ? '🔓 Unlock' : '🔒 Lock') : '', del = free ? delBtn(b, it.k === 's' ? 'the supply' : `all ${it.n}`) : '';
+  const lock = mayLock(it) ? b('lock', it.lock ? '🔓 Unlock' : '🔒 Lock') : '', del = free ? delBtn(b, it.k === 's' ? 'the supply' : `all ${num(it.n)}`) : '';
   const unlock = it.lock ? lock : ''; // cards and piles: only the host locks them, rarely (a script does): unlocking is offered, locking isn't
   const all = (text) => b('all', text, moveAll?.id === id ? 'on' : ''); // ✥: Shift+drag for touch
   if (it.k === 'c') {
@@ -4739,7 +4844,7 @@ window.addEventListener('pointerup', (e) => {
   }
   if (handResize) {
     handResize = null;
-    localStorage.setItem('ct-handh', handH);
+    keep('ct-handh', handH, "the hand bar's height won't be remembered");
     return;
   }
   if (handDrag) { dropGhost(e); return; }
@@ -4893,8 +4998,8 @@ function dropGhost(e) {
 // it (public.facedown: true, or a list of pids — ENGINE.md §4), e.g. for
 // secret submissions: then the toggle shows locked on.
 const forcedFacedown = () => {
-  const fd = view.rules?.enabled && view.rules.public?.facedown;
-  return fd === true || (Array.isArray(fd) && fd.includes(pid));
+  const fd = rulesPublic(view.rules).facedown;
+  return fd === true || (!!fd && fd.includes(pid));
 };
 const playFacedown = () => facedown || forcedFacedown();
 function renderFacedown() {
@@ -4926,7 +5031,7 @@ nameInput.value = myName;
 nameInput.addEventListener('change', () => {
   myName = nameInput.value.trim() || myName;
   nameInput.value = myName;
-  if (!AS) localStorage.setItem('ct-name', myName); // a bot tab never renames the human
+  if (!AS) keep('ct-name', myName, 'your name will be asked again next time'); // a bot tab never renames the human
   act({ t: 'name', name: myName });
 });
 
@@ -5574,7 +5679,14 @@ function becomeHost(saved, unsaved) {
   $('size-sel').classList.remove('hidden'); // table size is the host's call
   commit(true);
   flush(); // this screen's first snapshot
-  if (T.state.rules?.enabled) startWorker(T.state.rules.code, null); // (the saved rules run again — setup doesn't — once their Worker is ready; the queue waits)
+  holdHostLock();
+  if (rulesDied) localStorage.removeItem(busyKey());
+  if (T.state.rules?.enabled && rulesDied) { // (D332)
+    console.error('rules: this tab crashed while the script was running — resuming with the rules off');
+    toast('This tab crashed while the rules script was running — the rules are off now. Turn them on again from 📜 (the game state is kept)', false, true);
+    T.apply(RULES, { t: '_rulesOff', reason: 'the host tab crashed while the script was running' });
+    commit(true);
+  } else if (T.state.rules?.enabled) startWorker(T.state.rules.code, null); // (the saved rules run again — setup doesn't — once their Worker is ready; the queue waits)
   // The images this table shows must be in this browser's storage: say at
   // once if some are gone (their cards show as missing, never as loading forever).
   store.lacking([...T.assetRefs()]).then((lack) => { if (lack.length) giveUp(lack, `${lack.length} card images of this table are missing from this browser's storage`); }, (err) => {
@@ -5634,7 +5746,7 @@ function cliItemInfo(id, it) {
  *  boxes — and the messages not delivered yet (cliMsgs). */
 function cliSnapshot() {
   const rules = role === 'host' ? T?.state.rules : view.rules;
-  const pub = (rules?.enabled && rules.public) || {};
+  const pub = rulesPublic(rules);
   return {
     pid, name: myName, role, seq: view.seq, room: roomId,
     table: { shape: view.table.shape, w: view.table.w, h: view.table.h },
@@ -5647,13 +5759,12 @@ function cliSnapshot() {
     players: Object.entries(view.players).map(([id, pl]) => ({
       id, name: pl.name, seat: pl.seat, online: pl.online, cards: pl.handCount,
       ...(pl.seatId ? { seatId: pl.seatId } : {}), ...(pl.seat == null ? { watching: true } : {}),
-      ...([].concat(pub.turn).includes(id) ? { turn: true } : {}),
-      ...(pub.badges?.[id] ? { badge: pub.badges[id] } : {}),
-      ...(pub.winners?.includes(id) ? { winner: true } : {}),
+      ...(pub.turn.includes(id) ? { turn: true } : {}),
+      ...(own(pub.badges, id) ? { badge: pub.badges[id] } : {}),
+      ...(pub.winners.includes(id) ? { winner: true } : {}),
     })),
     items: Object.entries(view.items).map(([id, it]) => cliItemInfo(id, it)),
-    buttons: ((rules?.enabled && rules.public?.buttons) || [])
-      .filter((b) => !b.pid || b.pid === pid).map((b) => ({ id: b.id, label: b.label })),
+    buttons: pub.buttons.filter((b) => !b.pid || b.pid === pid).map((b) => ({ id: b.id, label: b.label })),
     // this player's own parts (spec §3i): the rules' questions (an option's label only), hint and t.secret
     asks: view.ask.map((q) => (q.pick === 'hand' ? { ...q, count: q.count ?? 1 } : q)),
     hint: view.hint, secret: view.sec,
@@ -5863,11 +5974,33 @@ function cliExec(c) {
   }
 }
 
+/** Whether this tab may hand its seat to the terminal bridge its link names
+ *  (D329): the link is anyone's to write, and the program on that port sees
+ *  this player's cards and plays for them — so the player is asked, once per
+ *  tab and bridge (sessionStorage remembers across the tab's reloads). */
+async function cliAllowed() {
+  const id = `${CLI.port}-${CLI.token}`;
+  if (sessionStorage.getItem('ct-cli') === id) return true;
+  $('cli-ask-port').textContent = CLI.port;
+  $('cli-ask-who').textContent = AS ? `the player «${AS}» this tab adds to the table` : `your seat (${myName})`;
+  const dlg = $('cli-ask');
+  dlg.returnValue = '';
+  const answered = new Promise((res) => dlg.addEventListener('close', res, { once: true }));
+  dlg.showModal();
+  await answered;
+  if (dlg.returnValue !== 'allow') {
+    console.warn('terminal bridge: declined by the player', id);
+    toast('🖥 Terminal bridge not connected: you declined it. This tab plays as an ordinary one');
+    return false;
+  }
+  try { sessionStorage.setItem('ct-cli', id); } catch (err) { console.error("could not remember the bridge's permission", err); }
+  return true;
+}
 /** A tab opened with ~cli~PORT-TOKEN: pushes its snapshot to the local
  *  bridge and runs the commands it polls for, saying each change of the
  *  bridge's state once (connected, lost, not reachable, a bad token). */
-function cliConnect() {
-  if (!CLI) return;
+async function cliConnect() {
+  if (!CLI || !(await cliAllowed())) return;
   const base = `http://127.0.0.1:${CLI.port}`;
   const q = `?token=${encodeURIComponent(CLI.token)}`;
   let last = '', inflight = false;
@@ -5931,7 +6064,7 @@ function askName() {
     dlg.addEventListener('close', () => {
       const v = $('name-first').value.trim();
       if (v) myName = v;
-      localStorage.setItem('ct-name', myName);
+      keep('ct-name', myName, 'your name will be asked again next time');
       nameInput.value = myName;
       resolve();
     }, { once: true });
@@ -5940,6 +6073,11 @@ function askName() {
   });
 }
 
+/** Stops the boot with a banner saying why: nothing connects, nothing is stored. */
+function halt(msg) {
+  console.error(`Card Table did not start: ${msg}`);
+  document.body.prepend(Object.assign(document.createElement('div'), { id: 'skew-banner', textContent: msg }));
+}
 /** Starts the page: the modules' versions checked, storage opened and this
  *  room's save read, the role decided (host or guest), the name asked, then
  *  the table drawn and the room joined. */
@@ -5980,6 +6118,18 @@ async function boot() {
     history.replaceState({}, '', `#room~${roomId}~${password}`);
   }
   signedRoom = roomId.length === 24;
+  // An id of any other length is no host key's fingerprint: in such a room
+  // nothing tells the host's messages from another peer's. Only a table this
+  // browser saved before invitations were signed still opens so (its host,
+  // resuming it); nobody joins one (D331).
+  if (!signedRoom && !saved) {
+    halt(m[1].length === 16 ? 'This invitation is from before Card Table signed its tables, and can no longer be joined — ask the host for a new table'
+      : 'This invitation is damaged: its table id is not one — ask the host to send the link again');
+    return;
+  }
+  if (!signedRoom) toast('This table predates signed invitations: nobody can join it now. Export it (📦) and start a new table to play on', false, true);
+  await roomKeys(roomId);
+  if (unkept) toast("This browser's storage is full — your seat here lasts until this tab closes");
   if (!localStorage.getItem('ct-name') && !AS) await askName();
   // The role. A bot tab is always a guest — even in the host's browser,
   // where the room's save would otherwise make this tab claim the table. A
@@ -6001,8 +6151,11 @@ async function boot() {
     toast(hosting ? `Couldn't read this table's save (${readFailed}) — this tab won't save over it; reload this page to try again`
       : `Couldn't read this browser's storage (${readFailed}) — reload this page to try again`, false, hosting);
   }
-  if (hosting) becomeHost(saved, idbFailed || (readFailed && "its save couldn't be read"));
-  else {
+  if (hosting) {
+    rulesDied = await diedInRules();
+    becomeHost(saved, idbFailed || (readFailed && "its save couldn't be read"));
+    for (const [p, k] of Object.entries(T.state.keys)) oldProofs.set(p, await keyProof(k, roomId)); // (before connect(): no guest is heard earlier)
+  } else {
     role = 'guest';
     resumePaused();
   }
@@ -6011,7 +6164,7 @@ async function boot() {
   layout();
   renderAll(null);
   connect();
-  cliConnect();
+  cliConnect().catch((err) => { console.error('terminal bridge failed to start', err); toast(`🖥 Terminal bridge error: ${err.message}`); });
   // Upkeep, once the page is settled: the image cache's GC (store.js gc),
   // and the saves pages left pending that no boot needs (sweepPending).
   if (!idbFailed) setTimeout(() => (window.requestIdleCallback || ((f) => f()))(() => {

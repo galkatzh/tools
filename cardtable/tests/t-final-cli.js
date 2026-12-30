@@ -61,7 +61,8 @@ with contextlib.redirect_stderr(err):
 print(repr(buf.getvalue())); print('STDERR', repr(err.getvalue()))
 `], { encoding: 'utf8', timeout: 20000 });
   const outLine = py.stdout.split('\n')[0];
-  ok(outLine === "'[2Jhi\\nthere\\n“" + 'w'.repeat(60) + "”\\n'", `cli.py prints without control bytes and shows a long text card once, in full (${outLine})`);
+  // (a line break inside one printed line shows as ⏎, D324: no text a player wrote starts a line that reads as the table's)
+  ok(outLine === "'[2Jhi ⏎ there\\n“" + 'w'.repeat(60) + "”\\n'", `cli.py prints without control bytes, a line break inside a line as ⏎, and shows a long text card once, in full (${outLine})`);
   ok(/STDERR .*code 400/.test(py.stdout), `cli.py logs a bad request it answered with 400 (QUAL-8: ${py.stdout.split('\n').find((l) => l.startsWith('STDERR')) || py.stderr})`);
 
   section('QUAL-2 / QUAL-3: CAH from the terminal');

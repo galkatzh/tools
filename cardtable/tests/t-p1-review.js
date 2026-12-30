@@ -49,14 +49,18 @@ const sameTable = async (x, y) => { const [a, b] = [await L.view(x), await L.vie
   ok(await L.until(async () => (await cardsOf(bob)).length >= 1000, 60000, 500), 'Bob sees the 1,000-card table');
 
   section('order: a guest joins while the host keeps moving cards');
-  const moving = host.evaluate(() => new Promise((done) => { // a move every 5 ms for 7 s (a script, the terminal bridge)
+  /** The host moves a card every 5 ms for `ms` (a script, the terminal bridge), counting on from move `k`: the count after. */
+  const move = (ms, k = 0) => host.evaluate(([ms, k]) => new Promise((done) => {
     const v = window.__ct.view(), ids = Object.keys(v.items).filter((id) => v.items[id].k === 'c');
-    let k = 0;
     const t = setInterval(() => window.__ct.act({ t: 'move', id: ids[k++ % ids.length], x: 600 + (k % 40) * 12, y: 700 + (k % 7) * 20 }), 5);
-    setTimeout(() => { clearInterval(t); done(k); }, 7000);
-  }));
+    setTimeout(() => { clearInterval(t); done(k); }, ms);
+  }), [ms, k]);
+  const moving = move(7000);
   const carol = await L.player(env, 'Carol', host.url());
-  const moves = await moving;
+  let moves = await moving;
+  // (a machine busy with the other suites moves fewer cards in those 7 s than the row below wants Carol to have
+  // taken as patches — 66 and 79 in two full runs, 240 alone: the host moves on until she has, 30 s at most)
+  for (const end = Date.now() + 30000; Date.now() < end && (await L.view(carol)).perf.patches <= 50;) moves = await move(1000, moves);
   ok(await L.until(() => sameTable(carol, host), 15000), `Carol, who joined during ${moves} host moves, converges on the host's table`);
   const cp = (await L.view(carol)).perf;
   ok(cp.gaps === 0 && cp.patches > 50, `and applied every patch in order: ${cp.patches} patches, ${cp.snaps} snapshots, ${cp.gaps} gaps`);
