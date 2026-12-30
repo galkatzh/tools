@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scripting rules — Card Table</title>
+  <meta name="description" content="How to write rules.js: a first script, the model, the calls you use most, recipes.">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+  <script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="./"><span aria-hidden="true">🂡</span> Card Table <span class="sub">manual</span></a>
+    <a class="open" href="../">Open the table</a>
+    <nav aria-label="Manual">
+      <a href="./">Start</a>
+      <a href="play.html">Play</a>
+      <a href="make-a-game.html">Make a game</a>
+      <a href="rules.html" aria-current="page">Script rules</a>
+      <a href="reference.html">Reference</a>
+      <a href="agents.html">AI agents</a>
+      <a href="security.html">Safety</a>
+    </nav>
+  </div>
+</header>
+<div class="page">
+  <nav class="toc" aria-labelledby="toc-head">
+    <h2 id="toc-head">On this page</h2>
+    <ul>
+      <li><a href="#need">Do you need a script?</a></li>
+      <li><a href="#first">A first script, without any file</a></li>
+      <li><a href="#turns">Rules for a game box</a></li>
+      <li><a href="#model">How it works</a></li>
+      <li><a href="#hooks">The hooks</a></li>
+      <li><a href="#calls">The calls you will use most</a></li>
+      <li><a href="#recipes">Recipes</a></li>
+      <li><a href="#whole">A whole game: Three in a row</a></li>
+      <li><a href="#test">Test it without clicking</a></li>
+      <li><a href="#debug">When something goes wrong</a></li>
+      <li><a href="#cannot">What a script cannot do</a></li>
+    </ul>
+  </nav>
+  <main id="main">
+<h1>Scripting rules</h1>
+<p class="lead">A rules script is one JavaScript file that makes the table follow a game: it deals, refuses illegal moves, keeps the score and asks players questions. If you can write a function, you can write one.</p>
+
+<h2 id="need">Do you need a script?</h2>
+<p>Often not. A box without rules works like a real one, and friends rarely cheat. Decide how much you want the table to do; each step is more work than the one before.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Do you need a script?"><table class="stack">
+<tr><th scope="col">Level</th><th scope="col">The script…</th><th scope="col">Good for</th></tr>
+<tr><td>None</td><td data-th="The script">does not exist: <a href="make-a-game.html">pieces, cards and a layout</a></td><td data-th="Good for">trying an idea, talkative games</td></tr>
+<tr><td>Helper</td><td data-th="The script">offers buttons that deal, count or set up the next round</td><td data-th="Good for">card games</td></tr>
+<tr><td>Turns</td><td data-th="The script">refuses a few wrong moves, for example out of turn</td><td data-th="Good for">most board games</td></tr>
+<tr><td>Strict</td><td data-th="The script">allows only what it knows to be legal</td><td data-th="Good for">abstract games, play with strangers</td></tr>
+</table></div>
+
+<h2 id="first">A first script, without any file</h2>
+<p>A new table has a pile named “Standard”. This script adds a button that shuffles it and deals everybody a card:</p>
+<figure class="code"><figcaption>High card</figcaption><pre tabindex="0" data-check="js rules=highcard"><code>({
+  name: 'High card',
+
+  // One button, shown to everybody
+  buttons(t) {
+    return [{ id: 'deal', label: 'Deal one each' }];
+  },
+
+  // Somebody pressed it
+  onButton(t, id, p) {
+    const deck = t.find({ kind: 'pile', name: 'Standard' })[0];
+    if (!deck || deck.cards.length &lt; t.players().length) return t.tell(p, 'Not enough cards left');
+    t.shuffle(deck.id);
+    t.dealToAll(deck.id, 1);
+    t.say('Play your card. The highest one wins.');
+  },
+})</code></pre></figure>
+<ol>
+  <li><a href="../">Open a new table</a> and invite a second player: your phone, or a private window.</li>
+  <li>Press <b>📜</b>. Replace the text in the box with the script, and press <b>Enable</b>.</li>
+  <li>Press <b>Deal one each</b>, on either screen.</li>
+</ol>
+<p>Edit the script in the same place and enable it again to see your change. Nothing here can break more than your own table.</p>
+
+<h2 id="turns">Rules for a game box</h2>
+<p>To give a box its rules, save the script as <code>rules.js</code> beside <code>game.json</code>, and add one line to <code>game.json</code>:</p>
+<figure class="code"><figcaption>Add to game.json, after a comma</figcaption><pre tabindex="0"><code>"rules": "rules.js"</code></pre></figure>
+<p>Take the <a href="agents/examples/noughts/game.json">Noughts and Crosses box</a> from the tutorial, add that line, and save this as <code>rules.js</code>:</p>
+<figure class="code"><figcaption>rules.js</figcaption><pre tabindex="0" data-check="js rules=turns"><code>({
+  name: 'Noughts and Crosses',
+
+  // The game starts: Crosses move first
+  setup(t) {
+    t.data.turn ??= 'x';
+    this.show(t);
+  },
+
+  // A player does something. Return a sentence to refuse it.
+  validate(t, a) {
+    if (a.t !== 'take') return;                       // only taking a mark from a supply is our business
+    const me = t.players().find((q) =&gt; q.id === a.p);
+    if (me?.seatId !== t.data.turn) return 'Not your turn';
+    if (!a.to) return 'Set it on a square';
+    if (t.at(a.to).length) return 'That square is taken';
+  },
+
+  // It happened: the turn passes
+  onAction(t, a) {
+    if (a.t !== 'take') return;
+    t.data.turn = t.data.turn === 'x' ? 'o' : 'x';
+    this.show(t);
+  },
+
+  onJoin(t) { this.show(t); },
+  onLeave(t) { this.show(t); },
+
+  // Mark the seat to move on every screen
+  show(t) {
+    t.public.turn = t.players().find((q) =&gt; q.seatId === t.data.turn)?.id ?? null;
+  },
+})</code></pre></figure>
+<p>Upload both files together. The app asks whether to enable the rules, because a script sees every hidden card.</p>
+<figure>
+  <img src="img/trust-dialog.webp" width="876" height="384" alt="A dialog: Noughts and Crosses comes with rules written by its author. A rules script sees every hand and hidden piece and can reveal them. Enable the rules? Buttons: Enable rules, Set up without rules, Cancel.">
+</figure>
+<p>Now Noughts cannot begin, and nobody can set a mark on a taken square. The player to move is marked on every screen.</p>
+
+<h2 id="model">How it works</h2>
+<p>Six facts explain almost everything.</p>
+<ol>
+  <li><b>One copy runs, in the host's browser.</b> Guests send what they want to do; the host's script judges it.</li>
+  <li><b>A script is an object with functions, called hooks.</b> The app calls them when something happens and passes <code>t</code>, the table. The file must be one expression: an object in parentheses, or a function that is called at once and returns the object.</li>
+  <li><b>Every move takes the same path:</b> <code>handle</code> may do it in its own way, <code>validate</code> may refuse it, the app carries it out, and <code>onAction</code> reacts.</li>
+  <li><b>What <code>t</code> returns is a copy.</b> To change the table, call a method of <code>t</code>. An item's id is good for the length of one hook; next time, find the item again.</li>
+  <li><b>Memory lives in three places.</b> Variables at the top of the file are lost when the host reloads.
+    <ul>
+      <li><code>t.data</code>: for the script alone. The turn, the score, the phase.</li>
+      <li><code>t.public</code>: sent to everybody. <code>turn</code> marks a player, <code>badges</code> puts a text beside each name.</li>
+      <li><code>t.secret[p]</code>: for one player, for example <code>{ text: 'You are the spy' }</code>.</li>
+    </ul></li>
+  <li><b>A hook is all or nothing.</b> If it throws an error, everything it did is undone, the rules are switched off, and the host sees the message. The same happens to a hook that runs longer than four seconds.</li>
+</ol>
+<div class="note"><p><b><code>setup</code> can run more than once.</b> It runs when the rules are enabled, and again if they are enabled again in the middle of a game, with <code>t.data</code> as it was. So begin a new game only if none is in progress: <code>if (!t.data.started) { … }</code>.</p></div>
+
+<h2 id="hooks">The hooks</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="The hooks"><table class="stack">
+<tr><th scope="col">Hook</th><th scope="col">Called when</th><th scope="col">Return</th></tr>
+<tr><td><code>setup(t)</code></td><td data-th="Called when">the rules are enabled</td><td data-th="Return"></td></tr>
+<tr><td><code>validate(t, a)</code></td><td data-th="Called when">a player wants to do something</td><td data-th="Return">a sentence to refuse it</td></tr>
+<tr><td><code>handle(t, a)</code></td><td data-th="Called when">the same, but before <code>validate</code></td><td data-th="Return"><code>true</code>: “I did it myself”; a sentence refuses</td></tr>
+<tr><td><code>onAction(t, a)</code></td><td data-th="Called when">it happened</td><td data-th="Return"></td></tr>
+<tr><td><code>buttons(t)</code></td><td data-th="Called when">after every action, and when a player comes or goes</td><td data-th="Return">a list of <code>{ id, label }</code>; add <code>pid</code> to show one to a single player</td></tr>
+<tr><td><code>onButton(t, id, p)</code></td><td data-th="Called when">player <code>p</code> pressed one</td><td data-th="Return"></td></tr>
+<tr><td><code>onAnswer(t, p, askId, value)</code></td><td data-th="Called when">player <code>p</code> answered a question</td><td data-th="Return"></td></tr>
+<tr><td><code>onSelect(t, p, itemId)</code></td><td data-th="Called when">player <code>p</code> tapped an item</td><td data-th="Return"></td></tr>
+<tr><td><code>onChat(t, msg, p)</code></td><td data-th="Called when">player <code>p</code> wrote in the chat</td><td data-th="Return"></td></tr>
+<tr><td><code>onJoin(t, p)</code>, <code>onLeave(t, p)</code></td><td data-th="Called when">player <code>p</code> came or went</td><td data-th="Return"></td></tr>
+<tr><td><code>onTimer(t, tag)</code></td><td data-th="Called when">a timer of <code>t.schedule</code> is due</td><td data-th="Return"></td></tr>
+</table></div>
+
+<h3 id="actions">What a player did: <code>a</code></h3>
+<p><code>a.t</code> names the action and <code>a.p</code> is the player's id. On a board, <code>a.from</code> and <code>a.to</code> are addresses such as <code>"b2"</code>, so you never need coordinates. These are the common ones; there are <a href="agents/rules.md">27 in all</a>.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="What a player did: a"><table class="stack">
+<tr><th scope="col"><code>a.t</code></th><th scope="col">The player…</th><th scope="col">Useful fields</th></tr>
+<tr><td><code>move</code></td><td data-th="The player">drags an item</td><td data-th="Useful fields"><code>id</code>, <code>from</code>, <code>to</code></td></tr>
+<tr><td><code>take</code></td><td data-th="The player">takes a piece from a supply</td><td data-th="Useful fields"><code>id</code>, <code>to</code></td></tr>
+<tr><td><code>pull</code></td><td data-th="The player">takes one from a bag</td><td data-th="Useful fields"><code>id</code>, <code>to</code></td></tr>
+<tr><td><code>draw</code></td><td data-th="The player">draws the top card into the hand</td><td data-th="Useful fields"><code>id</code> (the pile)</td></tr>
+<tr><td><code>play</code></td><td data-th="The player">plays from the hand to the table</td><td data-th="Useful fields"><code>idx</code>, <code>d</code>, <code>i</code></td></tr>
+<tr><td><code>handPile</code></td><td data-th="The player">puts a hand card on a pile</td><td data-th="Useful fields"><code>idx</code>, <code>d</code>, <code>i</code>, <code>pile</code></td></tr>
+<tr><td><code>flip</code></td><td data-th="The player">turns something over</td><td data-th="Useful fields"><code>id</code></td></tr>
+<tr><td><code>roll</code></td><td data-th="The player">rolls dice</td><td data-th="Useful fields"><code>ids</code></td></tr>
+</table></div>
+
+<h2 id="calls">The calls you will use most</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Looking at the table"><table>
+<caption>Looking at the table</caption>
+<tr><th scope="col">Call</th><th scope="col">Gives you</th></tr>
+<tr><td><code>t.players()</code></td><td>the seated players: <code>{ id, name, seatId, online, handCount, host }</code></td></tr>
+<tr><td><code>t.nextSeat(p)</code></td><td>the next online player, clockwise</td></tr>
+<tr><td><code>t.find({ … })</code></td><td>the items that match: <code>kind</code>, <code>type</code>, <code>name</code>, <code>owner</code>, <code>at</code>, <code>zone</code>, <code>up</code>. Their order is not fixed</td></tr>
+<tr><td><code>t.at('b2')</code></td><td>the pieces on a square, the lowest first</td></tr>
+<tr><td><code>t.item(id)</code>, <code>t.where(id)</code></td><td>one item; the square it is on</td></tr>
+<tr><td><code>t.hand(p)</code>, <code>t.card(ref)</code></td><td>a player's hand; a card's name, rank, suit and <code>meta</code></td></tr>
+<tr><td><code>t.neighbors(a)</code>, <code>t.distance(a, b)</code>, <code>t.line(a, b)</code></td><td>squares beside, steps between, squares in between</td></tr>
+</table></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Changing the table"><table>
+<caption>Changing the table</caption>
+<tr><th scope="col">Call</th><th scope="col">Does</th></tr>
+<tr><td><code>t.shuffle(pile)</code>, <code>t.dealToAll(pile, 5)</code>, <code>t.draw(p, pile, 2)</code></td><td>the usual things with cards; <code>pile</code> is an item id</td></tr>
+<tr><td><code>t.deal(pile, { x, y, up: true })</code></td><td>the top card onto the table</td></tr>
+<tr><td><code>t.newPile(cards, { x, y, name })</code></td><td>a new pile of any cards</td></tr>
+<tr><td><code>t.move(id, 'b2')</code>, <code>t.remove(id)</code></td><td>moves or removes a piece</td></tr>
+<tr><td><code>t.spawn(type, { at, owner })</code></td><td>makes a new piece; take <code>type</code> from the <code>t</code> field of an existing one</td></tr>
+<tr><td><code>t.roll(die)</code></td><td>rolls it and returns the face, counted from 0</td></tr>
+<tr><td><code>t.hide(id, [p])</code>, <code>t.reveal(id)</code></td><td>shows a piece to <code>p</code> alone; shows it to all</td></tr>
+</table></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Talking to players"><table>
+<caption>Talking to players</caption>
+<tr><th scope="col">Call</th><th scope="col">Does</th></tr>
+<tr><td><code>t.say(text)</code>, <code>t.announce(text)</code></td><td>a line in the log; a banner on every screen</td></tr>
+<tr><td><code>t.tell(p, text)</code></td><td>a notice for one player</td></tr>
+<tr><td><code>t.ask(p, { id, prompt, options })</code></td><td>a question for one player. The answer comes to <code>onAnswer</code>. A player can also pick a piece, a square, cards or a number</td></tr>
+<tr><td><code>t.hint(p, { spaces, items })</code></td><td>highlights for one player</td></tr>
+<tr><td><code>t.win(p, text)</code></td><td>marks the winner and announces it</td></tr>
+</table></div>
+<p>The complete list, with every option and return value, is in the <a href="agents/rules.md">full rules reference</a>. It is written for AI agents and is just as useful to you.</p>
+
+<h2 id="recipes">Recipes</h2>
+<p>Each of these is a complete script that was run in the app's own engine. The matching <code>game.json</code> of each, and more recipes, are on the <a href="agents/recipes.md">recipes page</a>.</p>
+
+<h3 id="recipe-strict">Refuse everything but legal moves</h3>
+<p><code>strict</code> turns the table round: nothing is a move unless you allow it. The board here is 3 × 3 with a pawn on it.</p>
+<figure class="code"><figcaption>One step at a time</figcaption><pre tabindex="0" data-check="js rules=step"><code>({
+  name: 'One step',
+  strict: true,     // nothing is a move…
+  allow: ['move'],  // …but dragging a piece, which validate() judges
+  validate(t, a) {
+    if (!a.from || !a.to) return 'Stay on the board';            // dropped beside the board, or picked up from beside it
+    if (t.at(a.to).length) return 'That square is taken';
+    if (t.distance(a.from, a.to, { metric: 'manhattan' }) !== 1) return 'One step, and not diagonally';
+  },
+})</code></pre></figure>
+
+<h3 id="recipe-hints">Show where a piece can go</h3>
+<p>Write the legal moves once, and use them twice: to highlight and to judge.</p>
+<figure class="code"><figcaption>Hints</figcaption><pre tabindex="0" data-check="js rules=hints"><code>(() =&gt; {
+  /** The squares the piece on `from` may go to: the empty ones next to it. */
+  const targets = (t, from) =&gt; t.neighbors(from).filter((a) =&gt; !t.at(a).length);
+
+  return {
+    name: 'Hints',
+    strict: true,
+    allow: ['move'],
+    onSelect(t, p, id) {
+      const from = t.where(id);
+      t.hint(p, from &amp;&amp; !t.item(id).lock ? { spaces: targets(t, from) } : null);
+    },
+    validate(t, a) {
+      if (!a.from || !a.to || !targets(t, a.from).includes(a.to)) return 'Move to a highlighted square';
+    },
+  };
+})()</code></pre></figure>
+
+<h3 id="recipe-choose">Secret choices, revealed together</h3>
+<p>Works on any table; paste it into <b>📜</b>. The script says <em>that</em> a player has chosen, never <em>what</em>.</p>
+<figure class="code"><figcaption>Rock, paper, scissors</figcaption><pre tabindex="0" data-check="js rules=choose"><code>(() =&gt; {
+  const BEATS = { Rock: 'Scissors', Scissors: 'Paper', Paper: 'Rock' };
+  const nameOf = (t, p) =&gt; t.players().find((x) =&gt; x.id === p)?.name ?? 'A player';
+  /** A new round: every seated player is asked, each on their own screen. */
+  function round(t) {
+    t.data.choice = {};
+    for (const p of t.players()) t.ask(p.id, { id: 'throw', prompt: 'Rock, paper or scissors?', options: Object.keys(BEATS) });
+  }
+
+  return {
+    name: 'Rock, paper, scissors',
+    setup(t) { if (!t.data.choice) round(t); },
+    onAnswer(t, p, id, value) {
+      const d = t.data;
+      d.choice[p] = value;                    // t.data is the script's alone: nobody's screen receives it
+      const waiting = t.players().filter((x) =&gt; !(x.id in d.choice));
+      if (waiting.length) return t.say(`${nameOf(t, p)} has chosen`); // say THAT, never WHAT
+      const [a, b] = Object.keys(d.choice);   // everyone is in: now it may be told
+      t.say(Object.entries(d.choice).map(([q, v]) =&gt; `${nameOf(t, q)}: ${v}`).join(', '));
+      const winner = BEATS[d.choice[a]] === d.choice[b] ? a : BEATS[d.choice[b]] === d.choice[a] ? b : null;
+      t.announce(winner ? `${nameOf(t, winner)} wins the round` : 'A draw');
+      d.done = true;
+    },
+    buttons(t) { return t.data.done ? [{ id: 'again', label: 'Again' }] : []; },
+    onButton(t, id) { if (id === 'again' &amp;&amp; t.data.done) { t.data.done = false; round(t); } },
+  };
+})()</code></pre></figure>
+
+<h3 id="recipe-dice">Dice under a cup</h3>
+<p>Hide first, then roll. A die that is rolled in the open and then hidden was seen. It uses a box with two dice that have a back, like <a href="make-a-game.html#part-dice">the one in the tutorial</a>.</p>
+<figure class="code"><figcaption>Dice</figcaption><pre tabindex="0" data-check="js rules=dice"><code>({
+  name: 'Dice',
+  strict: true, // the dice are rolled by the buttons alone
+  buttons() { return [{ id: 'open', label: 'Roll openly' }, { id: 'cup', label: 'Roll under my cup' }, { id: 'lift', label: 'Lift the cup' }]; },
+  onButton(t, id, p) {
+    const dice = t.find({ kind: 'die' });
+    if (id === 'open') {
+      for (const die of dice) t.reveal(die.id);
+      t.data.total = dice.reduce((sum, die) =&gt; sum + t.roll(die.id) + 1, 0); // t.roll returns the face index: 0 shows one pip
+      t.say(`Total ${t.data.total}`);
+    } else if (id === 'cup') {
+      for (const die of dice) t.hide(die.id, [p]); // hide FIRST: only p sees these dice from here on…
+      for (const die of dice) t.roll(die.id);      // …so only p sees what they roll
+      t.secret[p] = { text: `You rolled ${t.find({ kind: 'die' }).map((die) =&gt; die.f + 1).join(' and ')}` }; // a private note on p's screen
+    } else {
+      for (const die of dice) t.reveal(die.id);
+      for (const q of t.players({ all: true })) delete t.secret[q.id];
+    }
+  },
+})</code></pre></figure>
+
+<h2 id="whole">A whole game: Three in a row</h2>
+<p>Turns, refusals, a winner, a draw and a rematch, for the same Noughts and Crosses box. Note how <code>setup</code> starts a new game only when there is none.</p>
+<figure class="code"><figcaption>rules.js</figcaption><pre tabindex="0" data-check="js rules=three"><code>// Three in a row: players take turns setting a mark from their supply on an empty square.
+(() =&gt; {
+  const LINES = ['a1 a2 a3', 'b1 b2 b3', 'c1 c2 c3', 'a1 b1 c1', 'a2 b2 c2', 'a3 b3 c3', 'a1 b2 c3', 'a3 b2 c1'].map((line) =&gt; line.split(' '));
+  const SQUARES = [...new Set(LINES.flat())];
+  const seatOf = (t, p) =&gt; t.players().find((x) =&gt; x.id === p)?.seatId;   // 'x', 'o', or undefined for a watcher
+  const playerIn = (t, seat) =&gt; t.players().find((x) =&gt; x.seatId === seat);
+  /** The seat whose mark stands on square `a`: 'x', 'o' or undefined. A mark belongs to the seat of the supply it came from. */
+  const markAt = (t, a) =&gt; t.at(a)[0]?.owner?.slice(5);                   // 'seat:x' → 'x'
+  /** Shows whose turn it is on every screen. */
+  const show = (t) =&gt; { t.public.turn = t.data.over ? null : playerIn(t, t.data.turn)?.id ?? null; };
+
+  /** A new game: the board empty, Crosses to move. */
+  function start(t) {
+    t.remove(t.find({ kind: 'token' }).map((mark) =&gt; mark.id)); // the marks; the supplies are not tokens and stay
+    Object.assign(t.data, { turn: 'x', over: false });
+    t.public.winners = [];
+    t.say('Crosses begin');
+    show(t);
+  }
+
+  return {
+    name: 'Three in a row',
+    strict: true,      // nothing is a move…
+    allow: ['take'],   // …except taking a mark from a supply, which validate() judges
+
+    setup(t) {
+      if (!t.data.turn) start(t); // a new game — not when the rules are enabled again in mid-game
+      else show(t);
+    },
+    validate(t, a) {
+      if (t.data.over) return 'The game is over — press New game';
+      if (seatOf(t, a.p) !== t.data.turn) return 'Not your turn';
+      if (!a.to) return 'Set it on a square';
+      if (t.at(a.to).length) return 'That square is taken';
+    },
+    /** The mark is on the board: has the mover won, is the board full, or is it the other's turn? */
+    onAction(t, a) {
+      if (a.t !== 'take') return;
+      const d = t.data, mover = d.turn;
+      if (LINES.some((line) =&gt; line.every((sq) =&gt; markAt(t, sq) === mover))) {
+        d.over = true;
+        t.win(a.p, `${playerIn(t, mover).name} wins`);
+      } else if (SQUARES.every((sq) =&gt; t.at(sq).length)) {
+        d.over = true;
+        t.announce('A draw');
+      } else d.turn = mover === 'x' ? 'o' : 'x';
+      show(t);
+    },
+    buttons(t) { return t.data.over ? [{ id: 'new', label: 'New game' }] : []; },
+    onButton(t, id) { if (id === 'new' &amp;&amp; t.data.over) start(t); },
+    onJoin(t) { show(t); },
+    onLeave(t) { show(t); },
+  };
+})()</code></pre></figure>
+<p>For larger scripts, read <a href="agents/examples/eights/rules.js">Crazy Eights</a> (cards, questions, a score), <a href="agents/examples/morris/rules.js">Nine Men's Morris</a> (phases, captures, hints) and <a href="agents/examples/liars-dice/rules.js">Liar's Dice</a> (hidden dice, bids).</p>
+
+<h2 id="test">Test it without clicking</h2>
+<p>With <a href="https://nodejs.org/">Node</a> and a copy of <a href="https://github.com/galkatzh/tools">the repository</a> you can play a script from the command line, in a second. Put a <code>scenario.json</code> beside your files: who does what, and what should follow. This one tests <a href="#turns">the turn script</a> above:</p>
+<figure class="code"><figcaption>scenario.json</figcaption><pre tabindex="0" data-check="json scenario=turns"><code>{
+  "players": ["Ann", "Bob"],
+  "steps": [
+    { "as": "Bob", "move": { "kind": "supply", "type": "nought" }, "to": "a1", "refused": "Not your turn" },
+    { "as": "Ann", "move": { "kind": "supply", "type": "cross" }, "to": "b2", "expect": "pub.turn === P.Bob" },
+    { "as": "Bob", "move": { "kind": "supply", "type": "nought" }, "to": "b2", "refused": "That square is taken" },
+    { "as": "Bob", "move": { "kind": "supply", "type": "nought" }, "to": "a1", "expect": "pub.turn === P.Ann" },
+    { "note": "the host's tab reloads", "reload": true, "expect": "data.turn === 'x'" }
+  ]
+}</code></pre></figure>
+<p>Then, from the repository's main folder:</p>
+<pre tabindex="0"><code>node cardtable/tools/box.mjs check path/to/your/folder</code></pre>
+<p>The checker prints a line for each step and ends with <code>OK</code> or with what went wrong. Every step it knows is described in <a href="agents/checking.md">the checking guide</a>. Afterwards play the game in the app, with a phone as the second player: only there do you see whether the pieces are large enough to touch.</p>
+
+<h2 id="debug">When something goes wrong</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="When something goes wrong"><table>
+<tr><th scope="col">You see</th><th scope="col">Likely cause</th></tr>
+<tr><td>“rules disabled — script error in onAction()”</td><td>The hook threw an error; the host sees the message. Often an item is missing: guard with <code>?.</code>.</td></tr>
+<tr><td>“Not a move in this game”</td><td>The script is <code>strict</code> and the action is neither in <code>allow</code> nor done by <code>handle</code>.</td></tr>
+<tr><td>“is a function, not JSON”</td><td><code>t.data</code>, <code>t.public</code> and <code>t.secret</code> hold only texts, numbers, true and false, <code>null</code>, lists and plain objects. No <code>Set</code>, <code>Map</code> or <code>Date</code>.</td></tr>
+<tr><td>The turn is lost after a reload</td><td>It was kept in a variable. Keep it in <code>t.data</code>.</td></tr>
+<tr><td>Nobody can take a seat any more</td><td><code>validate</code> refuses everything out of turn, sitting down included. Look at <code>a.t</code> first.</td></tr>
+<tr><td>A player sees what was hidden at another seat</td><td>Racks and cups belong to the seat, and anyone may stand up and sit down. In <code>validate</code>, refuse <code>a.t === 'seat'</code> while secrets are out.</td></tr>
+<tr><td>The game waits for someone who left</td><td>Handle <code>onLeave</code>: pass the turn, withdraw the question.</td></tr>
+</table></div>
+<p>More of these are collected in <a href="agents/pitfalls.md">the pitfalls page</a>.</p>
+
+<h2 id="cannot">What a script cannot do</h2>
+<ul>
+  <li>It has the JavaScript language and <code>t</code>, and nothing else: no page, no network calls, no storage, no <code>setTimeout</code> (use <code>t.schedule</code>), no <code>async</code> hooks, no <code>import()</code> from elsewhere.</li>
+  <li>What it shares is limited: 200,000 characters of <code>t.public</code> (past that the rules are switched off) and 20 banners from one action (further ones show in the log only).</li>
+  <li>Use <code>t.random()</code>, <code>t.roll</code> and <code>t.shuffle</code> for chance, not <code>Math.random</code>.</li>
+  <li>It cannot refuse the host's own controls: a new set-up, a reset, switching the rules off.</li>
+  <li>It cannot keep a secret from the host. See <a href="security.html">Is it safe?</a></li>
+</ul>
+  <p class="next">Next: <a href="reference.html">game.json reference</a></p>
+  </main>
+</div>
+<footer class="site">
+  <p><a href="../">Card Table</a> runs in your browser. No account, no server of ours. This manual works without JavaScript.</p>
+</footer>
+</body>
+</html>

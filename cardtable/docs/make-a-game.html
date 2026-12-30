@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Make your own game — Card Table</title>
+  <meta name="description" content="A tutorial: from an empty folder to a playable game box, without programming.">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+  <script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="./"><span aria-hidden="true">🂡</span> Card Table <span class="sub">manual</span></a>
+    <a class="open" href="../">Open the table</a>
+    <nav aria-label="Manual">
+      <a href="./">Start</a>
+      <a href="play.html">Play</a>
+      <a href="make-a-game.html" aria-current="page">Make a game</a>
+      <a href="rules.html">Script rules</a>
+      <a href="reference.html">Reference</a>
+      <a href="agents.html">AI agents</a>
+      <a href="security.html">Safety</a>
+    </nav>
+  </div>
+</header>
+<div class="page">
+  <nav class="toc" aria-labelledby="toc-head">
+    <h2 id="toc-head">On this page</h2>
+    <ul>
+      <li><a href="#how">How a game is made</a></li>
+      <li><a href="#first">Step 1: the smallest game</a></li>
+      <li><a href="#board">Step 2: a board, a table and seats</a></li>
+      <li><a href="#cards">Step 3: a deck of your own cards</a></li>
+      <li><a href="#pictures">Use your own pictures</a></li>
+      <li><a href="#parts">More parts to build with</a></li>
+      <li><a href="#wrong">When the file is refused</a></li>
+      <li><a href="#share">Keep it and share it</a></li>
+      <li><a href="#learn">Learn from a table you like</a></li>
+      <li><a href="#then">When you want the table to know the rules</a></li>
+    </ul>
+  </nav>
+  <main id="main">
+<h1>Make your own game</h1>
+<p class="lead">You need a text editor and twenty minutes. You will not program anything: you write one file that says which pieces there are and where they lie. The players know the rules, as at a real table.</p>
+
+<h2 id="how">How a game is made</h2>
+<p>A game is a <b>game box</b>: a file named <code>game.json</code>, plus your pictures if you have any. You upload it at your table with the <b>📦</b> button, and everybody at the table gets it.</p>
+<p>JSON is a strict way to write lists. Four things to know:</p>
+<ul>
+  <li><code>{ }</code> holds named values, <code>[ ]</code> holds a list.</li>
+  <li>Names and texts stand in straight double quotes: <code>"name"</code>. Word processors make curly ones, so use a plain text editor: Notepad, TextEdit in plain text mode, or a code editor.</li>
+  <li>There is a comma between two entries, and none after the last.</li>
+  <li>A position is <code>[x, y]</code>: how far from the left, how far from the top. A playing card is 100 wide and 140 high; use that as your ruler.</li>
+</ul>
+
+<h2 id="first">Step 1: the smallest game</h2>
+<p>Make an empty folder. In it, save this text as <code>game.json</code>:</p>
+<figure class="code"><figcaption>game.json</figcaption><pre tabindex="0" data-check="json box=first"><code>{
+  "name": "Noughts and Crosses",
+  "pieces": [
+    { "id": "cross", "name": "Cross", "kind": "token", "w": 120, "faces": [{ "color": "#c0392b", "label": "X" }] },
+    { "id": "nought", "name": "Nought", "kind": "token", "w": 120, "faces": [{ "color": "#2563eb", "label": "O" }] }
+  ],
+  "setup": [
+    { "supply": "cross", "at": [400, 900] },
+    { "supply": "nought", "at": [780, 900] }
+  ]
+}</code></pre></figure>
+<p>It defines two pieces, a red X and a blue O, and lays out a <b>supply</b> of each: a source that never runs out.</p>
+<p>Now put it on a table:</p>
+<ol>
+  <li><a href="../">Open the app</a>.</li>
+  <li>Press <b>📦 Boxes</b>, then <b>⬆ Upload a game…</b>, and choose your <code>game.json</code>. Leave “Set up now” ticked.</li>
+  <li>The app asks “Set up «Noughts and Crosses»? This clears the table.” Press <b>Set up</b>.</li>
+</ol>
+<figure>
+  <img src="img/tutorial-1.webp" width="1200" height="829" alt="A round green table with two round pieces side by side near the bottom, a red X and a blue O, each marked with an infinity sign.">
+  <figcaption>Step 1 on the table. The small ∞ marks a supply: drag from it and a new piece comes out.</figcaption>
+</figure>
+<p>Drag a few pieces out. You have made a game box.</p>
+<p>To change it, edit the file, save it and upload it again. Each changed version appears as a new line in the 📦 list; the old ones do no harm.</p>
+
+<h2 id="board">Step 2: a board, a table and seats</h2>
+<p>Replace the whole text with this:</p>
+<figure class="code"><figcaption>game.json</figcaption><pre tabindex="0" data-check="json box=board"><code>{
+  "name": "Noughts and Crosses",
+  "players": [2, 2],
+  "table": { "shape": "rect", "w": 900, "h": 1000, "felt": "#1f4d3a" },
+  "seats": [
+    { "id": "x", "name": "Crosses", "edge": "bottom", "color": "#c0392b" },
+    { "id": "o", "name": "Noughts", "edge": "top", "color": "#2563eb" }
+  ],
+  "pieces": [
+    { "id": "board", "name": "Board", "kind": "board", "w": 540, "primary": true,
+      "faces": [{ "color": "#f3e9d2" }],
+      "grid": { "type": "square", "cols": 3, "rows": 3, "cell": 160, "x": 30, "y": 30, "labels": "chess" } },
+    { "id": "cross", "name": "Cross", "kind": "token", "w": 120, "faces": [{ "color": "#c0392b", "label": "X" }] },
+    { "id": "nought", "name": "Nought", "kind": "token", "w": 120, "faces": [{ "color": "#2563eb", "label": "O" }] }
+  ],
+  "setup": [
+    { "piece": "board", "at": "center", "lock": true },
+    { "supply": "cross", "at": [390, 790], "owner": "seat:x" },
+    { "supply": "nought", "at": [390, 90], "owner": "seat:o" }
+  ]
+}</code></pre></figure>
+<p>What is new:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Step 2: a board, a table and seats"><table>
+<tr><th scope="col">Part</th><th scope="col">What it does</th></tr>
+<tr><td><code>table</code></td><td>A rectangular table, 900 wide and 1000 high, in your own green. A tall table suits phones.</td></tr>
+<tr><td><code>seats</code></td><td>Two named places. The app seats the players there when you set the game up; a third person watches.</td></tr>
+<tr><td><code>board</code></td><td>A piece of the kind <code>board</code>, with a grid of 3 × 3 squares, 160 wide each. Pieces snap into the squares. <code>"labels": "chess"</code> writes a, b, c and 1, 2, 3 along the edge.</td></tr>
+<tr><td><code>"at": "center"</code></td><td>The board lies in the middle. For everything else, <code>[x, y]</code> says where the <em>top left corner</em> goes.</td></tr>
+<tr><td><code>"owner": "seat:x"</code></td><td>This supply, and every piece from it, belongs to whoever sits at Crosses. The other player cannot move them.</td></tr>
+</table></div>
+<p>Upload it and invite a friend, or open the invite link on your phone. This is a complete, playable game. The app does not check who wins or whose turn it is; you do.</p>
+
+<h2 id="cards">Step 3: a deck of your own cards</h2>
+<p>Let us add a twist: before you set your mark, you draw a card. Here is the whole file again, with a new part <code>decks</code> and one new line at the end of <code>setup</code>:</p>
+<figure class="code"><figcaption>game.json</figcaption><pre tabindex="0" data-check="json box=twists"><code>{
+  "name": "Noughts with Twists",
+  "players": [2, 2],
+  "table": { "shape": "rect", "w": 900, "h": 1000, "felt": "#1f4d3a" },
+  "seats": [
+    { "id": "x", "name": "Crosses", "edge": "bottom", "color": "#c0392b" },
+    { "id": "o", "name": "Noughts", "edge": "top", "color": "#2563eb" }
+  ],
+  "pieces": [
+    { "id": "board", "name": "Board", "kind": "board", "w": 540, "primary": true,
+      "faces": [{ "color": "#f3e9d2" }],
+      "grid": { "type": "square", "cols": 3, "rows": 3, "cell": 160, "x": 30, "y": 30, "labels": "chess" } },
+    { "id": "cross", "name": "Cross", "kind": "token", "w": 120, "faces": [{ "color": "#c0392b", "label": "X" }] },
+    { "id": "nought", "name": "Nought", "kind": "token", "w": 120, "faces": [{ "color": "#2563eb", "label": "O" }] }
+  ],
+  "decks": [
+    { "name": "Twists", "back": "#7c3aed", "cards": [
+      { "name": "Calm", "text": "Nothing happens.", "count": 4 },
+      { "name": "Slide", "text": "Move one of your marks to an empty square beside it.", "count": 3 },
+      { "name": "Gust", "text": "The other player takes one of their marks off the board.", "count": 2 },
+      { "name": "Rush", "text": "Set two marks this turn, not one.", "count": 1 },
+      { "name": "Trade", "text": "Swap one of your marks with one of the other player's.", "count": 2 }
+    ] }
+  ],
+  "setup": [
+    { "piece": "board", "at": "center" },
+    { "supply": "cross", "at": [390, 790], "owner": "seat:x" },
+    { "supply": "nought", "at": [390, 90], "owner": "seat:o" },
+    { "deck": "Twists", "at": [70, 430], "shuffle": true, "name": "Twists" }
+  ]
+}</code></pre></figure>
+<figure>
+  <img src="img/tutorial-3.webp" width="1400" height="967" alt="The finished game: a three by three board with two red and one blue mark, a purple pile named Twists on the left, one card turned up on the right, and the card Slide in Ann's hand at the bottom.">
+  <figcaption>Step 3 in play. Ann drew “Slide” into her hand; “Trade” lies open on the right.</figcaption>
+</figure>
+<ul>
+  <li>A card needs no picture. The app draws it from its <code>name</code> and <code>text</code>.</li>
+  <li><code>"count": 4</code> puts four copies in the deck.</li>
+  <li><code>"shuffle": true</code> shuffles the pile as it is laid out, so nobody knows the order, not even you.</li>
+  <li>Each mark belongs to the player who set it. So when “Gust” or “Trade” touches the other player's marks, that player moves them.</li>
+</ul>
+<p>From here you change words and numbers. Write your own cards; try a 5 × 5 board (<code>cols</code>, <code>rows</code>, and a smaller <code>cell</code>).</p>
+
+<h2 id="pictures">Use your own pictures</h2>
+<p>Put the pictures in the same folder and name them in <code>img</code>. When you upload, select <code>game.json</code> <em>and</em> the pictures together.</p>
+<figure class="code"><figcaption>game.json, with chart.png and star.png beside it</figcaption><pre tabindex="0" data-check="json image-box"><code>{
+  "name": "Star Chart",
+  "table": { "shape": "rect", "w": 1000, "h": 800 },
+  "pieces": [
+    { "id": "chart", "name": "Chart", "kind": "board", "img": "chart.png", "w": 800, "h": 600 },
+    { "id": "star", "name": "Star", "kind": "token", "img": "star.png", "w": 100 }
+  ],
+  "setup": [
+    { "piece": "chart", "at": "center" },
+    { "supply": "star", "at": [60, 60] }
+  ]
+}</code></pre></figure>
+<ul>
+  <li>PNG, JPEG, WebP or GIF, up to 16 MB each. SVG is not accepted.</li>
+  <li>The picture is stretched to the piece's <code>w</code> and <code>h</code>, so give both in the picture's own proportions.</li>
+  <li>For a card, write <code>"file": "storm.png"</code> in place of, or beside, <code>name</code> and <code>text</code>.</li>
+  <li>Every player at the table receives the pictures. Use pictures you made or are allowed to share.</li>
+</ul>
+
+<h2 id="parts">More parts to build with</h2>
+<p>Each of these is a complete <code>game.json</code>. Upload it as it is to see what it does, then copy the lines you need into your own.</p>
+<h3 id="part-dice">Dice, with a cup</h3>
+<p>Four dice in a row. Because the die has a back, a player can press <b>🙈 Hide</b> and roll in secret.</p>
+<figure class="code"><figcaption>game.json</figcaption><pre tabindex="0" data-check="json box=dice"><code>{
+  "name": "Dice",
+  "backs": [{ "id": "cup", "color": "#111827", "label": "?" }],
+  "pieces": [{ "id": "d6", "name": "Die", "kind": "die", "w": 80, "back": "cup" }],
+  "setup": [{ "piece": "d6", "at": [480, 610], "count": 4, "spread": [85, 0] }]
+}</code></pre></figure>
+<h3 id="part-bag">A bag of tiles</h3>
+<p>Thirty-seven letters in a bag; drawing gives one at random. In the bag's list, <code>t</code> is the piece, <code>f</code> which of its faces (counted from 0), and <code>n</code> how many.</p>
+<figure class="code"><figcaption>game.json</figcaption><pre tabindex="0" data-check="json box=bag"><code>{
+  "name": "Letters",
+  "backs": [{ "id": "blank", "color": "#b98b52" }],
+  "pieces": [
+    { "id": "letter", "name": "Letter", "kind": "tile", "w": 90, "back": "blank", "faces": ["A", "E", "R", "S", "T"] }
+  ],
+  "setup": [
+    { "bag": [{ "t": "letter", "f": 0, "n": 9 }, { "t": "letter", "f": 1, "n": 12 }, { "t": "letter", "f": 2, "n": 6 },
+              { "t": "letter", "f": 3, "n": 4 }, { "t": "letter", "f": 4, "n": 6 }],
+      "at": "center", "name": "Letters" }
+  ]
+}</code></pre></figure>
+<h3 id="part-each">Something for each player</h3>
+<p>Every player gets ten coins in one stack and a pawn, whatever the number of players. <code>"seat": [-60, 130]</code> means 60 to the player's left and 130 toward the middle.</p>
+<figure class="code"><figcaption>game.json</figcaption><pre tabindex="0" data-check="json box=purses"><code>{
+  "name": "Purses",
+  "pieces": [
+    { "id": "coin", "name": "Coin", "kind": "token", "w": 80, "faces": [{ "color": "#eab308", "label": "1" }] },
+    { "id": "pawn", "name": "Pawn", "kind": "token", "shape": "pawn", "w": 70, "h": 90, "stack": "none", "faces": [{ "color": "#f8fafc" }] }
+  ],
+  "setup": [
+    { "supply": "coin", "at": "center" },
+    { "forEachSeat": [
+      { "piece": "coin", "n": 10, "at": { "seat": [-60, 130] }, "owner": "seat" },
+      { "piece": "pawn", "at": { "seat": [60, 130] }, "owner": "seat" }
+    ] }
+  ]
+}</code></pre></figure>
+<h3 id="part-rack">A private rack</h3>
+<p>A rack in front of each seat. What a player puts on it, the others see only from behind. Draw a letter from the bag with <b>🔒 Draw to my rack</b>.</p>
+<figure class="code"><figcaption>game.json</figcaption><pre tabindex="0" data-check="json box=rack"><code>{
+  "name": "Racks",
+  "table": { "shape": "rect", "w": 900, "h": 1000 },
+  "seats": [
+    { "id": "red", "name": "Red", "color": "#c0392b", "edge": "bottom" },
+    { "id": "blue", "name": "Blue", "color": "#2563eb", "edge": "top" }
+  ],
+  "backs": [{ "id": "blank", "color": "#b98b52" }],
+  "pieces": [
+    { "id": "rack", "name": "Rack", "kind": "board", "w": 540, "h": 110, "faces": [{ "color": "#5a3820" }],
+      "zones": [{ "id": "row", "poly": [[0, 0], [540, 0], [540, 110], [0, 110]], "private": "reveal", "owner": "board" }] },
+    { "id": "letter", "name": "Letter", "kind": "tile", "w": 80, "back": "blank", "faces": ["A", "E", "R", "S", "T"] }
+  ],
+  "setup": [
+    { "forEachSeat": [{ "piece": "rack", "at": { "seat": [0, 150] }, "owner": "seat" }] },
+    { "bag": [{ "t": "letter", "f": 0, "n": 9 }, { "t": "letter", "f": 1, "n": 12 }, { "t": "letter", "f": 2, "n": 6 }],
+      "at": "center", "name": "Letters" }
+  ]
+}</code></pre></figure>
+<h3 id="part-hands">Cards dealt before the game starts</h3>
+<p>One card in each player's hand and the rest in a pile. <code>i</code> is the card's place in the deck's list, counted from 0; <code>"#1"</code> is the first player, counted clockwise from the bottom of the table.</p>
+<figure class="code"><figcaption>game.json</figcaption><pre tabindex="0" data-check="json box=hands"><code>{
+  "name": "Errands",
+  "decks": [
+    { "name": "Errands", "back": "#0e7490", "cards": [
+      { "name": "Bakery", "text": "Two loaves." },
+      { "name": "Harbour", "text": "Ask when the boat leaves." },
+      { "name": "Post", "text": "One letter, one stamp." },
+      { "name": "Market", "text": "Apples, if they are cheap.", "count": 3 }
+    ] }
+  ],
+  "setup": [
+    { "pile": [{ "deck": "Errands", "i": 2 }, { "deck": "Errands", "i": 3 }, { "deck": "Errands", "i": 4 }, { "deck": "Errands", "i": 5 }],
+      "at": "center", "name": "Errands" },
+    { "hands": { "#1": [{ "deck": "Errands", "i": 0 }], "#2": [{ "deck": "Errands", "i": 1 }] } }
+  ]
+}</code></pre></figure>
+<p>The <a href="reference.html">reference</a> lists every field, with hexagonal grids, tracks of spaces, stacks and more.</p>
+
+<h2 id="wrong">When the file is refused</h2>
+<p>The app says what is wrong and where, under the upload button. For example:</p>
+<pre tabindex="0"><code>Couldn't add the game: pieces[0] («cross»): w must be a number</code></pre>
+<p>Counting starts at 0: <code>pieces[0]</code> is the first piece, <code>setup[3]</code> the fourth line of the setup.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="When the file is refused"><table>
+<tr><th scope="col">What happens</th><th scope="col">Usual cause</th></tr>
+<tr><td>The app says the file is not valid JSON</td><td>A comma too many or too few, curly quotes, a bracket not closed. Paste the text into any online “JSON validator” to find the line, or ask your editor.</td></tr>
+<tr><td>The file is accepted but something you wrote has no effect</td><td>A misspelled name. The app ignores fields that it does not know, so <code>"colour"</code> instead of <code>"color"</code> does nothing and says nothing.</td></tr>
+<tr><td>The game goes to the 📦 list but nothing lies on the table</td><td>“Set up now” was not ticked. Press <b>Set up</b> on its line. Without a <code>setup</code> in the file there is nothing to lay out.</td></tr>
+<tr><td>“the rules running … refused the box”</td><td>The game on the table has strict rules, which allow nothing but their own moves. Press <b>📜</b>, then <b>Disable</b>, and upload again.</td></tr>
+<tr><td>A piece lies in an unexpected place</td><td><code>[x, y]</code> is the top left corner, not the middle. Pieces are also kept away from the table's edge.</td></tr>
+</table></div>
+<p>If you have <a href="https://nodejs.org/">Node</a> and a copy of <a href="https://github.com/galkatzh/tools">the repository</a>, a checker finds misspelled fields as well. Run it from the repository's main folder:</p>
+<pre tabindex="0"><code>node cardtable/tools/box.mjs check path/to/your/folder</code></pre>
+
+<h2 id="share">Keep it and share it</h2>
+<ul>
+  <li><b>Send the folder, or one file.</b> Compress <code>game.json</code> and its pictures into a <code>.zip</code>. The app takes the zip in one piece.</li>
+  <li><b>Start again.</b> The host presses <b>Reset</b> in the 📦 dialog, and the box is laid out as at the start.</li>
+  <li><b>Anyone can bring a game.</b> A guest may upload a box too; the host decides whether to set it up.</li>
+</ul>
+
+<h2 id="learn">Learn from a table you like</h2>
+<p>You can also start from the other end. Arrange a table by hand, or set up one of the built-in boxes, and press <b>📦 → ⬇ Export…</b>. The file that you get is a game box: its <code>game.json</code> shows how each thing on that table is written.</p>
+
+<h2 id="then">When you want the table to know the rules</h2>
+<p>Turns, legal moves, scoring and automatic dealing need a script. If you program a little, go on with <a href="rules.html">Scripting rules</a>. If you do not, <a href="agents.html">have an AI agent write it</a>.</p>
+  <p class="next">Next: <a href="rules.html">Scripting rules</a></p>
+  </main>
+</div>
+<footer class="site">
+  <p><a href="../">Card Table</a> runs in your browser. No account, no server of ours. This manual works without JavaScript.</p>
+</footer>
+</body>
+</html>

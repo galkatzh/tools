@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>game.json reference — Card Table</title>
+  <meta name="description" content="Every field of game.json in tables.">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+  <script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="./"><span aria-hidden="true">🂡</span> Card Table <span class="sub">manual</span></a>
+    <a class="open" href="../">Open the table</a>
+    <nav aria-label="Manual">
+      <a href="./">Start</a>
+      <a href="play.html">Play</a>
+      <a href="make-a-game.html">Make a game</a>
+      <a href="rules.html">Script rules</a>
+      <a href="reference.html" aria-current="page">Reference</a>
+      <a href="agents.html">AI agents</a>
+      <a href="security.html">Safety</a>
+    </nav>
+  </div>
+</header>
+<div class="page">
+  <nav class="toc" aria-labelledby="toc-head">
+    <h2 id="toc-head">On this page</h2>
+    <ul>
+      <li><a href="#conventions">Units, ids, colours</a></li>
+      <li><a href="#top">The whole file</a></li>
+      <li><a href="#table">table</a></li>
+      <li><a href="#seats">seats</a></li>
+      <li><a href="#pieces">pieces</a></li>
+      <li><a href="#boards">Boards</a></li>
+      <li><a href="#decks">decks</a></li>
+      <li><a href="#setup">setup</a></li>
+      <li><a href="#limits">Limits</a></li>
+      <li><a href="#example">One of everything</a></li>
+    </ul>
+  </nav>
+  <main id="main">
+<h1>game.json reference</h1>
+<p class="lead">Every field, for looking things up. If you are new here, begin with <a href="make-a-game.html">the tutorial</a>.</p>
+<p>Fields marked <b>required</b> must be there; you can leave out all others. A field that the app does not know is ignored without a message, so check your spelling.</p>
+
+<h2 id="conventions">Units, ids, colours</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Units, ids, colours"><table>
+<tr><th scope="col">What</th><th scope="col">How it is written</th></tr>
+<tr><td>Position <code>[x, y]</code></td><td>From the table's top left corner; <code>y</code> grows downward. It is the item's <b>top left corner</b>, not its middle.</td></tr>
+<tr><td>Size</td><td>In table units. A playing card is 100 × 140. On a phone held upright, the whole width of the table is shown on the screen, so 100 units on a table 900 wide are about 7 mm.</td></tr>
+<tr><td>Id</td><td>Letters without accents, digits, <code>_</code> and <code>-</code>. A piece's id has at most 32 characters, any other id 24.</td></tr>
+<tr><td>Colour</td><td><code>"#c0392b"</code>, <code>"#c00"</code>, or an English colour name such as <code>"navy"</code>.</td></tr>
+<tr><td>A file</td><td>The file's name as you upload it, for example <code>"star.png"</code>.</td></tr>
+</table></div>
+
+<h2 id="top">The whole file</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="The whole file"><table class="stack">
+<tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Meaning</th></tr>
+<tr><td><code>name</code></td><td data-th="Value">text, up to 40 characters, <b>required</b></td><td data-th="Meaning">The game's name.</td></tr>
+<tr><td><code>pieces</code></td><td data-th="Value">list</td><td data-th="Meaning">The kinds of piece: <a href="#pieces">pieces</a>. A box needs at least one piece or one deck.</td></tr>
+<tr><td><code>decks</code></td><td data-th="Value">list</td><td data-th="Meaning">Card decks: <a href="#decks">decks</a>.</td></tr>
+<tr><td><code>setup</code></td><td data-th="Value">list</td><td data-th="Meaning">What lies where at the start: <a href="#setup">setup</a>.</td></tr>
+<tr><td><code>table</code></td><td data-th="Value">object</td><td data-th="Meaning">The table's shape and size: <a href="#table">table</a>.</td></tr>
+<tr><td><code>seats</code></td><td data-th="Value">list</td><td data-th="Meaning">Named places: <a href="#seats">seats</a>.</td></tr>
+<tr><td><code>backs</code></td><td data-th="Value">list</td><td data-th="Meaning">The hidden sides of pieces: <a href="#backs">backs</a>.</td></tr>
+<tr><td><code>players</code></td><td data-th="Value"><code>[min, max]</code></td><td data-th="Meaning">How many play, for information. The app does not enforce it.</td></tr>
+<tr><td><code>lockable</code></td><td data-th="Value"><code>"anyone"</code></td><td data-th="Meaning">Lets every player lock this box's pieces. Otherwise only the host can.</td></tr>
+<tr><td><code>rules</code></td><td data-th="Value">file name</td><td data-th="Meaning">A script, such as <code>"rules.js"</code>: <a href="rules.html">scripting rules</a>.</td></tr>
+<tr><td><code>meta</code></td><td data-th="Value">anything</td><td data-th="Meaning">Your own data for the script. All players receive it, so put no secrets in it.</td></tr>
+</table></div>
+<p>The app's Export writes some more fields, among them <code>id</code> and <code>rulesState</code>, to restore a game in progress. Leave those as they are, and do not write them yourself.</p>
+
+<h2 id="table">table</h2>
+<p>Without it, the table stays as it is.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="table"><table class="stack">
+<tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Meaning</th></tr>
+<tr><td><code>shape</code></td><td data-th="Value"><code>"rect"</code> or <code>"round"</code>, <b>required</b></td><td data-th="Meaning"></td></tr>
+<tr><td><code>w</code></td><td data-th="Value">number, <b>required</b></td><td data-th="Meaning">Rectangular: 800 to 6000. Round: 1300, 1800 or 2400.</td></tr>
+<tr><td><code>h</code></td><td data-th="Value">number</td><td data-th="Meaning">Rectangular only, and <b>required</b> there: 600 to 4000.</td></tr>
+<tr><td><code>felt</code></td><td data-th="Value">colour</td><td data-th="Meaning">The colour of a rectangular table. A round one is always green.</td></tr>
+</table></div>
+
+<h2 id="seats">seats</h2>
+<p>Up to 12. Without this list, players sit around the table as they join. Each entry:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="seats"><table class="stack">
+<tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Meaning</th></tr>
+<tr><td><code>id</code></td><td data-th="Value">id, <b>required</b></td><td data-th="Meaning">Used by owners, as in <code>"seat:red"</code>.</td></tr>
+<tr><td><code>name</code></td><td data-th="Value">text, up to 24 characters, <b>required</b></td><td data-th="Meaning">Shown on the label: “Red — Ann”.</td></tr>
+<tr><td><code>color</code></td><td data-th="Value">colour</td><td data-th="Meaning">The label, and the marks on what the seat owns.</td></tr>
+<tr><td><code>edge</code></td><td data-th="Value"><code>"bottom"</code>, <code>"top"</code>, <code>"left"</code>, <code>"right"</code></td><td data-th="Meaning">The middle of that edge. Without it: bottom.</td></tr>
+<tr><td><code>at</code></td><td data-th="Value"><code>[x, y]</code></td><td data-th="Meaning">A point, in place of an edge.</td></tr>
+<tr><td><code>angle</code></td><td data-th="Value">degrees</td><td data-th="Meaning">A direction from the middle, in place of an edge: 90 is the bottom, 180 left, 270 the top, 0 right.</td></tr>
+</table></div>
+
+<h2 id="pieces">pieces</h2>
+<p>Each entry describes one kind of piece. <code>setup</code> then says how many lie where.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="The four kinds"><table class="stack">
+<caption>The four kinds</caption>
+<tr><th scope="col"><code>kind</code></th><th scope="col">For</th><th scope="col">Usual shape and size</th><th scope="col">What happens when equal pieces meet</th></tr>
+<tr><td><code>"token"</code></td><td data-th="For">counters, pawns, coins</td><td data-th="Usual shape and size">a disc, 60</td><td data-th="What happens when equal pieces meet">They become one stack with a number: ×5.</td></tr>
+<tr><td><code>"tile"</code></td><td data-th="For">letters, dominoes, anything with a back</td><td data-th="Usual shape and size">a rectangle, 100</td><td data-th="What happens when equal pieces meet">They make a pile, like cards. A tile can also be held in the hand.</td></tr>
+<tr><td><code>"die"</code></td><td data-th="For">dice</td><td data-th="Usual shape and size">a square, 56</td><td data-th="What happens when equal pieces meet">They stay apart.</td></tr>
+<tr><td><code>"board"</code></td><td data-th="For">what lies underneath</td><td data-th="Usual shape and size">you give the size</td><td data-th="What happens when equal pieces meet">A board is locked from the start.</td></tr>
+</table></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Fields of a piece"><table class="stack">
+<caption>Fields of a piece</caption>
+<tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Meaning</th></tr>
+<tr><td><code>id</code></td><td data-th="Value">id, <b>required</b></td><td data-th="Meaning">The name you use in <code>setup</code>.</td></tr>
+<tr><td><code>kind</code></td><td data-th="Value">see above, <b>required</b></td><td data-th="Meaning"></td></tr>
+<tr><td><code>name</code></td><td data-th="Value">text, up to 40 characters</td><td data-th="Meaning">What the log calls it.</td></tr>
+<tr><td><code>w</code>, <code>h</code></td><td data-th="Value">8 to 6000</td><td data-th="Meaning">Width and height. Without <code>h</code> it is as high as it is wide. A board needs <code>w</code>.</td></tr>
+<tr><td><code>shape</code></td><td data-th="Value"><code>rect</code>, <code>round</code>, <code>disc</code>, <code>hex</code>, <code>meeple</code>, <code>pawn</code></td><td data-th="Meaning"><code>round</code> is a rectangle with round corners. A board is always drawn square-cornered.</td></tr>
+<tr><td><code>faces</code></td><td data-th="Value">list</td><td data-th="Meaning">The sides it can show: <a href="#faces">faces</a>. <b>Required</b> for tokens and tiles, unless you give <code>img</code>. A die without <code>faces</code> has 1 to 6.</td></tr>
+<tr><td><code>img</code></td><td data-th="Value">file name</td><td data-th="Meaning">Short for one face with this picture.</td></tr>
+<tr><td><code>back</code></td><td data-th="Value">a back's id</td><td data-th="Meaning">The hidden side. Without a back, a piece cannot be turned face down, hidden, or put in a private zone.</td></tr>
+<tr><td><code>rotStep</code></td><td data-th="Value">0, 15, 30, 45, 60 or 90</td><td data-th="Meaning">How far one press of ⟳ turns it. 0: not at all, which is usual for tokens and dice.</td></tr>
+<tr><td><code>hand</code></td><td data-th="Value">true or false</td><td data-th="Meaning">Whether players can hold it in the hand. Usual for tiles.</td></tr>
+<tr><td><code>stack</code></td><td data-th="Value"><code>count</code>, <code>pile</code>, <code>none</code></td><td data-th="Meaning">What happens when equal pieces meet. <code>none</code> suits chess men and pawns.</td></tr>
+<tr><td><code>upright</code></td><td data-th="Value">true or false</td><td data-th="Meaning">The label stands upright for every player, from every side of the table.</td></tr>
+<tr><td><code>meta</code></td><td data-th="Value">anything</td><td data-th="Meaning">Your own data for the script.</td></tr>
+</table></div>
+
+<h3 id="faces">Faces</h3>
+<p>A face is an object with any of these. A plain text, <code>"A"</code>, is short for <code>{ "label": "A" }</code>.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Faces"><table class="stack">
+<tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Meaning</th></tr>
+<tr><td><code>color</code></td><td data-th="Value">colour</td><td data-th="Meaning">The fill.</td></tr>
+<tr><td><code>img</code></td><td data-th="Value">file name</td><td data-th="Meaning">A picture, stretched to the piece.</td></tr>
+<tr><td><code>label</code></td><td data-th="Value">up to 8 characters</td><td data-th="Meaning">Large text in the middle.</td></tr>
+<tr><td><code>text</code></td><td data-th="Value">up to 300 characters</td><td data-th="Meaning">Small text below.</td></tr>
+<tr><td><code>pips</code></td><td data-th="Value">0 to 9, or <code>[3, 4]</code></td><td data-th="Meaning">Dots as on a die, or the two halves of a domino.</td></tr>
+<tr><td><code>name</code></td><td data-th="Value">up to 40 characters</td><td data-th="Meaning">Not drawn. What the log says.</td></tr>
+</table></div>
+
+<h3 id="backs">Backs</h3>
+<p>An entry of the top-level list <code>backs</code> has an <code>id</code> and the fields of a face: <code>{ "id": "cup", "color": "#111827", "label": "?" }</code>. Pieces that share a back look the same when hidden, so they must have the same size, shape and kind of stacking.</p>
+
+<h2 id="boards">Boards</h2>
+<p>A board is a piece with <code>"kind": "board"</code>. These fields give it places that pieces snap to. Positions are measured from the board's own top left corner.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Boards"><table class="stack">
+<tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Meaning</th></tr>
+<tr><td><code>primary</code></td><td data-th="Value"><code>true</code></td><td data-th="Meaning">The main board. Its squares can be named without saying which board.</td></tr>
+<tr><td><code>grid</code></td><td data-th="Value">object</td><td data-th="Meaning">Squares or hexagons: see below.</td></tr>
+<tr><td><code>spaces</code></td><td data-th="Value">list</td><td data-th="Meaning">Single places anywhere: a track, a star, a bank.</td></tr>
+<tr><td><code>links</code></td><td data-th="Value">list of <code>["a", "b"]</code></td><td data-th="Meaning">Lines between two spaces.</td></tr>
+<tr><td><code>zones</code></td><td data-th="Value">list</td><td data-th="Meaning">Areas; they can hide what lies in them.</td></tr>
+</table></div>
+<div class="scroll" tabindex="0" role="region" aria-label="The grid"><table class="stack">
+<caption>The grid</caption>
+<tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Meaning</th></tr>
+<tr><td><code>type</code></td><td data-th="Value"><code>"square"</code> or <code>"hex"</code>, <b>required</b></td><td data-th="Meaning"></td></tr>
+<tr><td><code>cols</code>, <code>rows</code></td><td data-th="Value">1 to 64, <b>required</b></td><td data-th="Meaning"></td></tr>
+<tr><td><code>cell</code></td><td data-th="Value">8 to 400, <b>required</b></td><td data-th="Meaning">A square's side, or a hexagon's width between two flat sides.</td></tr>
+<tr><td><code>x</code>, <code>y</code></td><td data-th="Value">number</td><td data-th="Meaning">Where the grid begins on the board. Leave 12 or more on the left and below for the edge labels.</td></tr>
+<tr><td><code>snap</code></td><td data-th="Value"><code>"cell"</code> or <code>"point"</code></td><td data-th="Meaning"><code>point</code>: pieces stand on the crossings of the lines, as in Go.</td></tr>
+<tr><td><code>labels</code></td><td data-th="Value"><code>"chess"</code>, <code>"go"</code>, <code>"xy"</code>; hexagons: <code>"axial"</code></td><td data-th="Meaning">How places are named: <a href="#addresses">addresses</a>.</td></tr>
+<tr><td><code>draw</code></td><td data-th="Value"><code>"cells"</code>, <code>"lines"</code>, <code>"checker"</code>, <code>"none"</code></td><td data-th="Meaning"><code>none</code> if your picture shows the grid.</td></tr>
+<tr><td><code>colors</code></td><td data-th="Value">two colours</td><td data-th="Meaning">The light and dark squares of <code>checker</code>.</td></tr>
+<tr><td><code>fills</code></td><td data-th="Value"><code>{ "c3": "#93c5fd" }</code></td><td data-th="Meaning">Single squares in another colour.</td></tr>
+<tr><td><code>marks</code></td><td data-th="Value"><code>["a1", "e5"]</code></td><td data-th="Meaning">Small dots.</td></tr>
+<tr><td><code>hex</code></td><td data-th="Value"><code>"pointy"</code> or <code>"flat"</code></td><td data-th="Meaning">Which way hexagons point.</td></tr>
+</table></div>
+<div class="scroll" tabindex="0" role="region" aria-label="A space"><table class="stack">
+<caption>A space</caption>
+<tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Meaning</th></tr>
+<tr><td><code>id</code></td><td data-th="Value">id, <b>required</b></td><td data-th="Meaning">Also its address.</td></tr>
+<tr><td><code>x</code>, <code>y</code>, <code>r</code></td><td data-th="Value">numbers, <b>required</b></td><td data-th="Meaning">The middle, and how near a piece must be dropped to snap to it (4 to 400).</td></tr>
+<tr><td><code>mark</code></td><td data-th="Value"><code>dot</code>, <code>ring</code>, <code>tri</code>, <code>rect</code>, <code>none</code></td><td data-th="Meaning">How it is drawn.</td></tr>
+<tr><td><code>w</code>, <code>h</code></td><td data-th="Value">number</td><td data-th="Meaning">The size of a <code>rect</code> mark.</td></tr>
+<tr><td><code>dir</code></td><td data-th="Value"><code>up</code>, <code>down</code>, <code>left</code>, <code>right</code></td><td data-th="Meaning">Where a <code>tri</code> mark points.</td></tr>
+<tr><td><code>color</code>, <code>label</code></td><td data-th="Value">colour; up to 12 characters</td><td data-th="Meaning"></td></tr>
+</table></div>
+<div class="scroll" tabindex="0" role="region" aria-label="A zone"><table class="stack">
+<caption>A zone</caption>
+<tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Meaning</th></tr>
+<tr><td><code>id</code></td><td data-th="Value">id, <b>required</b></td><td data-th="Meaning"></td></tr>
+<tr><td><code>poly</code></td><td data-th="Value">list of <code>[x, y]</code>, <b>required</b></td><td data-th="Meaning">The corners, 3 to 64.</td></tr>
+<tr><td><code>owner</code></td><td data-th="Value"><code>"seat:red"</code> or <code>"board"</code></td><td data-th="Meaning">Whose zone it is. <code>board</code>: whoever owns the board piece.</td></tr>
+<tr><td><code>private</code></td><td data-th="Value"><code>"reveal"</code> or <code>"keep"</code></td><td data-th="Meaning">Hides what lies in it from everyone but the owner. <code>reveal</code>, as a rack does: a piece that leaves is shown. <code>keep</code>, as a screen does: it stays hidden.</td></tr>
+<tr><td><code>color</code>, <code>label</code></td><td data-th="Value">colour; up to 24 characters</td><td data-th="Meaning">A private area is always labelled, for example “🔒 Rack · Ann’s”, or “🔒 Ann’s rack” with no <code>label</code>. Leave room beside it.</td></tr>
+</table></div>
+
+<h3 id="addresses">Addresses</h3>
+<p>An address names a place on a board. Use it in <code>setup</code> and in scripts.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Addresses"><table class="stack">
+<tr><th scope="col"><code>labels</code></th><th scope="col">Example</th><th scope="col">How to read it</th></tr>
+<tr><td><code>chess</code></td><td data-th="Example"><code>e4</code></td><td data-th="How to read it">Column letter from the left, row number <b>from the bottom</b>.</td></tr>
+<tr><td><code>go</code></td><td data-th="Example"><code>D4</code></td><td data-th="How to read it">The same, without the letter I.</td></tr>
+<tr><td><code>xy</code></td><td data-th="Example"><code>3,2</code></td><td data-th="How to read it">Column and row, both counted from 0, from the top left.</td></tr>
+<tr><td><code>axial</code></td><td data-th="Example"><code>2,-1</code></td><td data-th="How to read it">For hexagons; <code>0,0</code> is the top left one.</td></tr>
+<tr><td>a space</td><td data-th="Example"><code>jail</code></td><td data-th="How to read it">The space's id.</td></tr>
+</table></div>
+<p>With several boards on the table, write the board's id in front: <code>map:e4</code>.</p>
+
+<h2 id="decks">decks</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="decks"><table class="stack">
+<tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Meaning</th></tr>
+<tr><td><code>name</code></td><td data-th="Value">up to 24 characters</td><td data-th="Meaning"><code>setup</code> uses it to find the deck. Give each deck its own.</td></tr>
+<tr><td><code>back</code></td><td data-th="Value">colour or file name</td><td data-th="Meaning">The back of the cards.</td></tr>
+<tr><td><code>cards</code></td><td data-th="Value">list, <b>required</b></td><td data-th="Meaning">Up to 5,000 cards, copies included.</td></tr>
+</table></div>
+<div class="scroll" tabindex="0" role="region" aria-label="A card"><table class="stack">
+<caption>A card</caption>
+<tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Meaning</th></tr>
+<tr><td><code>name</code></td><td data-th="Value">up to 60 characters</td><td data-th="Meaning">Its title, also in the log.</td></tr>
+<tr><td><code>text</code></td><td data-th="Value">up to 300 characters</td><td data-th="Meaning">Its text.</td></tr>
+<tr><td><code>file</code></td><td data-th="Value">file name</td><td data-th="Meaning">A picture of the card.</td></tr>
+<tr><td><code>color</code>, <code>bg</code></td><td data-th="Value">colour</td><td data-th="Meaning">The text and the background.</td></tr>
+<tr><td><code>r</code>, <code>s</code></td><td data-th="Value"><code>"Q"</code>, <code>"♥"</code></td><td data-th="Meaning">A standard playing card: <code>A</code>, <code>2</code> to <code>10</code>, <code>J</code>, <code>Q</code>, <code>K</code> or <code>JOKER</code>, with <code>♠ ♥ ♦ ♣</code> or <code>🃏</code>.</td></tr>
+<tr><td><code>count</code></td><td data-th="Value">1 to 500</td><td data-th="Meaning">That many copies. A number outside the range is moved into it.</td></tr>
+<tr><td><code>meta</code></td><td data-th="Value">anything</td><td data-th="Meaning">Your own data for the script.</td></tr>
+</table></div>
+<p>A card needs a <code>file</code>, a <code>name</code>, a <code>text</code>, or both <code>r</code> and <code>s</code>. Where cards are named by number (<code>i</code>), count from 0, with every copy counted.</p>
+
+<h2 id="setup">setup</h2>
+<p>A list, carried out from top to bottom. Each entry has <b>one</b> of these, which says what it places:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="What to place"><table class="stack">
+<caption>What to place</caption>
+<tr><th scope="col">Key</th><th scope="col">Places</th><th scope="col">Value</th></tr>
+<tr><td><code>piece</code></td><td data-th="Places">a piece</td><td data-th="Value">its id</td></tr>
+<tr><td><code>supply</code></td><td data-th="Places">an endless source of a piece</td><td data-th="Value">its id</td></tr>
+<tr><td><code>bag</code></td><td data-th="Places">a bag that gives out its contents at random</td><td data-th="Value">a list of ids, or <code>{ "t": id, "f": face, "n": copies }</code></td></tr>
+<tr><td><code>deck</code></td><td data-th="Places">a whole deck as a pile</td><td data-th="Value">its name</td></tr>
+<tr><td><code>pile</code></td><td data-th="Places">a pile of chosen cards or pieces</td><td data-th="Value">a list of <code>{ "deck": name, "i": number }</code>, or of <code>{ "piece": id, "f": face }</code></td></tr>
+<tr><td><code>card</code></td><td data-th="Places">one card</td><td data-th="Value"><code>{ "deck": name, "i": number }</code></td></tr>
+<tr><td><code>hands</code></td><td data-th="Places">cards and pieces in players' hands</td><td data-th="Value"><code>{ "red": [ … ] }</code>: see below</td></tr>
+<tr><td><code>forEachSeat</code></td><td data-th="Places">its entries, once for each seat</td><td data-th="Value">a list of entries</td></tr>
+<tr><td><code>group</code></td><td data-th="Places">its entries; with <code>"shuffle": true</code>, pieces that lie face down change places at random</td><td data-th="Value">a list of entries</td></tr>
+</table></div>
+<div class="scroll" tabindex="0" role="region" aria-label="With it you can give"><table class="stack">
+<caption>With it you can give</caption>
+<tr><th scope="col">Field</th><th scope="col">For</th><th scope="col">Meaning</th></tr>
+<tr><td><code>at</code></td><td data-th="For">everything that lies on the table, <b>required</b></td><td data-th="Meaning">Where: see below.</td></tr>
+<tr><td><code>f</code></td><td data-th="For">piece, supply</td><td data-th="Meaning">Which face shows, counted from 0.</td></tr>
+<tr><td><code>up</code></td><td data-th="For">piece, supply, deck, card</td><td data-th="Meaning"><code>false</code>: face down. Decks lie face down and the others face up unless you say otherwise.</td></tr>
+<tr><td><code>n</code></td><td data-th="For">piece</td><td data-th="Meaning">One stack that shows ×n: 2 to 999.</td></tr>
+<tr><td><code>count</code> and <code>spread</code></td><td data-th="For">piece</td><td data-th="Meaning">That many separate pieces, 1 to 200, each <code>[dx, dy]</code> further than the last.</td></tr>
+<tr><td><code>owner</code></td><td data-th="For">all</td><td data-th="Meaning"><code>"seat:red"</code>; inside <code>forEachSeat</code>, <code>"seat"</code>. Only the owner can move it.</td></tr>
+<tr><td><code>rot</code></td><td data-th="For">all</td><td data-th="Meaning">Degrees, clockwise.</td></tr>
+<tr><td><code>lock</code></td><td data-th="For">all</td><td data-th="Meaning">Nobody can move it by hand. Boards are locked unless you write <code>false</code>.</td></tr>
+<tr><td><code>name</code></td><td data-th="For">bag, deck, pile</td><td data-th="Meaning">A label, up to 24 characters.</td></tr>
+<tr><td><code>shuffle</code></td><td data-th="For">deck, group</td><td data-th="Meaning">Shuffles it as it is laid out.</td></tr>
+<tr><td><code>hand</code></td><td data-th="For">bag</td><td data-th="Meaning">What is drawn goes into the hand.</td></tr>
+<tr><td><code>free</code></td><td data-th="For">piece at <code>[x, y]</code></td><td data-th="Meaning">Does not snap to a board under it.</td></tr>
+<tr><td><code>off</code></td><td data-th="For">piece at an address</td><td data-th="Meaning">Moved <code>[dx, dy]</code> from the middle of that place.</td></tr>
+<tr><td><code>vis</code></td><td data-th="For">piece with <code>"up": false</code></td><td data-th="Meaning">Who can see its face: <code>"seat:red"</code>, or a list.</td></tr>
+</table></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Where: the forms of at"><table>
+<caption>Where: the forms of at</caption>
+<tr><th scope="col">Form</th><th scope="col">Meaning</th></tr>
+<tr><td><code>"center"</code></td><td>The middle of the table.</td></tr>
+<tr><td><code>[x, y]</code></td><td>The item's top left corner. A piece then snaps to a square under it.</td></tr>
+<tr><td><code>"e4"</code>, <code>"jail"</code></td><td>A place on a board. An earlier entry must place that board.</td></tr>
+<tr><td><code>{ "board": "map", "at": "e4" }</code></td><td>The same, naming the board.</td></tr>
+<tr><td><code>"seat"</code></td><td>In <code>forEachSeat</code>: in front of the seat.</td></tr>
+<tr><td><code>{ "seat": [dx, dy] }</code></td><td>In <code>forEachSeat</code>: <code>dx</code> to the player's right and <code>dy</code> toward the middle of the table.</td></tr>
+</table></div>
+<p>In <code>hands</code>, a key is a seat's id, or <code>"#1"</code>, <code>"#2"</code>… for the players clockwise from the bottom of the table. <code>forEachSeat</code> covers every named seat, taken or not; without named seats, it covers the players who are there. Players already at the table when a game is set up get the named seats in the order of the list, clockwise from the bottom; later ones take the first free seat.</p>
+
+<h2 id="limits">Limits</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Limits"><table>
+<tr><th scope="col">What</th><th scope="col">At most</th></tr>
+<tr><td>Kinds of piece, backs, decks</td><td>500, 50, 50</td></tr>
+<tr><td>Faces of a piece; of a die</td><td>64; 100</td></tr>
+<tr><td>Spaces, links, zones on a board</td><td>1,000; 4,000; 100</td></tr>
+<tr><td>Items that a setup places; on a table</td><td>3,000; 5,000</td></tr>
+<tr><td>All boards on a table together, counting 1 per board and 1 per square, mark, space, zone and link</td><td>20,000</td></tr>
+<tr><td>Cards and pieces in one hand; pieces in a bag</td><td>1,000; 1,000</td></tr>
+<tr><td>One picture, as you upload it</td><td>16 MB. The app makes it smaller: 560 pixels on the long side, 2,048 for a board.</td></tr>
+<tr><td>All pictures of a box, after that; a <code>.zip</code></td><td>48 MB; 64 MB</td></tr>
+<tr><td>The rules script</td><td>200,000 characters</td></tr>
+</table></div>
+
+<h2 id="example">One of everything</h2>
+<p>This file is valid and uses nearly every kind of field. It is a catalogue, not a game.</p>
+<figure class="code"><figcaption>game.json</figcaption><pre tabindex="0" data-check="json box=reference"><code>{
+  "name": "Reference",
+  "players": [2, 4],
+  "table": { "shape": "rect", "w": 1200, "h": 1000, "felt": "#1f4d3a" },
+  "seats": [
+    { "id": "red", "name": "Red", "color": "#c0392b", "edge": "bottom" },
+    { "id": "blue", "name": "Blue", "color": "#2563eb", "edge": "top" }
+  ],
+  "backs": [
+    { "id": "tileback", "color": "#334155", "label": "?" }
+  ],
+  "pieces": [
+    { "id": "board", "name": "Board", "kind": "board", "w": 560, "h": 640, "primary": true,
+      "faces": [{ "color": "#e7d3a8" }],
+      "grid": { "type": "square", "cols": 5, "rows": 5, "cell": 100, "x": 30, "y": 30, "labels": "chess", "draw": "checker",
+                "colors": ["#f1e3c0", "#b98b52"], "fills": { "c3": "#93c5fd" }, "marks": ["a1", "e5"] },
+      "spaces": [
+        { "id": "jail", "x": 80, "y": 590, "r": 36, "mark": "ring", "label": "Jail" },
+        { "id": "bank", "x": 480, "y": 590, "r": 36, "mark": "rect", "w": 120, "h": 60, "color": "#fde68a" }
+      ],
+      "links": [["jail", "bank"]],
+      "zones": [
+        { "id": "rack", "poly": [[180, 560], [380, 560], [380, 630], [180, 630]], "owner": "seat:red", "private": "reveal", "label": "Rack" }
+      ] },
+    { "id": "pawn", "name": "Pawn", "kind": "token", "shape": "pawn", "w": 56, "h": 72,
+      "faces": [{ "color": "#c0392b" }, { "color": "#2563eb", "name": "blue pawn" }] },
+    { "id": "coin", "kind": "token", "faces": [{ "color": "#fbbf24", "label": "1" }] },
+    { "id": "tile", "name": "Tile", "kind": "tile", "w": 64, "h": 64, "back": "tileback", "rotStep": 0, "hand": true, "stack": "pile",
+      "faces": [{ "label": "A", "text": "worth 1" }, { "label": "B" }, { "pips": [3, 4] }] },
+    { "id": "d6", "name": "Die", "kind": "die" }
+  ],
+  "decks": [
+    { "name": "Events", "back": "#7c3aed", "cards": [
+      { "name": "Storm", "text": "Everyone loses a coin.", "count": 2 },
+      { "name": "Fair wind", "text": "Move again.", "color": "#065f46", "bg": "#d1fae5", "meta": { "move": 1 } },
+      { "r": "A", "s": "♠" }
+    ] }
+  ],
+  "setup": [
+    { "piece": "board", "at": "center" },
+    { "piece": "pawn", "at": "a1", "f": 0, "owner": "seat:red" },
+    { "piece": "pawn", "at": { "board": "board", "at": "e5" }, "f": 1, "owner": "seat:blue" },
+    { "supply": "coin", "at": "bank" },
+    { "bag": [{ "t": "tile", "n": 5 }, "tile"], "at": [60, 60], "name": "Tiles" },
+    { "deck": "Events", "at": [1040, 60], "shuffle": true, "name": "Events" },
+    { "pile": [{ "deck": "Events", "i": 0, "up": true }], "at": [1040, 240], "name": "Discard" },
+    { "piece": "d6", "at": [60, 800], "count": 2, "spread": [70, 0] },
+    { "forEachSeat": [
+      { "piece": "coin", "at": { "seat": [0, 110] }, "n": 5, "owner": "seat" }
+    ] },
+    { "hands": { "#1": [{ "deck": "Events", "i": 3 }] } }
+  ],
+  "meta": { "about": "every kind of field, for the reference" }
+}</code></pre></figure>
+<p>What the app says about each wrong value is listed at the end of <a href="agents/game-json.md">the longer reference for AI agents</a>.</p>
+  <p class="next">Next: <a href="agents.html">Have an AI agent make a game</a></p>
+  </main>
+</div>
+<footer class="site">
+  <p><a href="../">Card Table</a> runs in your browser. No account, no server of ours. This manual works without JavaScript.</p>
+</footer>
+</body>
+</html>

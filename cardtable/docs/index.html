@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Card Table — the manual</title>
+  <meta name="description" content="What Card Table is, and how to be playing in two minutes.">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+  <script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="./"><span aria-hidden="true">🂡</span> Card Table <span class="sub">manual</span></a>
+    <a class="open" href="../">Open the table</a>
+    <nav aria-label="Manual">
+      <a href="./" aria-current="page">Start</a>
+      <a href="play.html">Play</a>
+      <a href="make-a-game.html">Make a game</a>
+      <a href="rules.html">Script rules</a>
+      <a href="reference.html">Reference</a>
+      <a href="agents.html">AI agents</a>
+      <a href="security.html">Safety</a>
+    </nav>
+  </div>
+</header>
+<div class="page solo">
+  <main id="main">
+<h1>A card table in your browser</h1>
+<p class="lead">Card Table is a table you share with friends over a link. One person opens it, the others join, and everybody moves the same cards, pieces and dice. There is nothing to install and no account to make.</p>
+
+<figure>
+  <img src="img/table.webp" width="1400" height="916" alt="The app during a card game: a round green table with a stock pile and a discard pile in the middle, two players' name labels at the top and bottom, Ann's hand of five cards along the bottom of the screen, and a log on the right.">
+  <figcaption>Ann's screen. Bob sees the same table turned the other way, his own cards, and only the number of cards in Ann's hand.</figcaption>
+</figure>
+
+<h2 id="two-minutes">Playing in two minutes</h2>
+<ol>
+  <li><a href="../">Open the table</a> and choose a nickname. You are now the <b>host</b> of a new table with a deck of 52 cards on it.</li>
+  <li>Press <b>Copy invite</b> (on a phone: <b>Invite</b>) and send the link to your friends. Or press <b>QR</b> and let them scan it.</li>
+  <li>Press <b>🎲 Games</b> and pick a game. Or pick none, and play with the cards by hand as you would at a real table.</li>
+  <li><b>Drag</b> things to move them. <b>Click</b> or tap a thing to see what else you can do with it.</li>
+</ol>
+<p>Keep your tab open while you play: the game lives in the host's browser. If you close it, the others wait; open the same link again in the same browser and the game goes on.</p>
+<div class="note"><p><b>Trying it alone?</b> Open the invite link on your phone, or in a private window. A second ordinary tab of the same browser is the same player, not a second one.</p></div>
+
+<h2 id="what-it-is">What it is, and what it is not</h2>
+<ul>
+  <li><b>A table first.</b> Cards, piles, hands, tokens, tiles, dice, boards, bags. Everything can be done by hand, and nobody stops you from playing by your own rules.</li>
+  <li><b>With rules, if you want them.</b> Chess, Go, Reversi, dominoes, Hold'em and others in the 🎲 menu deal, check moves or keep score. A game you make can do the same.</li>
+  <li><b>No server.</b> The players' browsers talk to each other directly. That is why there is no account, and also why the host's tab must stay open. It has consequences for privacy: see <a href="security.html">Is it safe?</a></li>
+</ul>
+
+<h2 id="where-next">Where next</h2>
+<dl class="ways">
+  <dt><a href="play.html">Playing and hosting</a></dt>
+  <dd>Inviting, seats, hands, pieces, dice, hidden things, phones, and what to do when something does not work.</dd>
+  <dt><a href="make-a-game.html">Make your own game</a></dt>
+  <dd>A tutorial for people who do not program. One text file gives you a board, pieces and a deck of your own cards.</dd>
+  <dt><a href="rules.html">Scripting rules</a></dt>
+  <dd>For hobby programmers: teach the table whose turn it is and which moves are legal.</dd>
+  <dt><a href="reference.html">game.json reference</a></dt>
+  <dd>Every field, in tables, for looking things up.</dd>
+  <dt><a href="agents.html">Have an AI agent make a game</a></dt>
+  <dd>What to give it, a prompt to copy, and how to check the result.</dd>
+  <dt><a href="security.html">Is it safe?</a></dt>
+  <dd>What the host, the guests, a rules script and the network can see and do.</dd>
+</dl>
+  </main>
+</div>
+<footer class="site">
+  <p><a href="../">Card Table</a> runs in your browser. No account, no server of ours. This manual works without JavaScript.</p>
+</footer>
+</body>
+</html>

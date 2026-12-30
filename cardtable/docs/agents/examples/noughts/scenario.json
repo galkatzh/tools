@@ -1,0 +1,15 @@
+{
+  "note": "No rules: the engine alone. Each player takes pieces from their own supply and sets them on squares.",
+  "players": ["Ann", "Bob"],
+  "steps": [
+    { "note": "the layout", "expect": ["t.find({ kind: 'board' }).length === 1", "t.find({ kind: 'supply' }).length === 2"] },
+    { "note": "Ann sets a cross in the centre", "as": "Ann", "move": { "kind": "supply", "type": "cross" }, "to": "b2",
+      "log": "took X from the X supply to b2", "expect": "t.at('b2')[0].owner === 'seat:x'" },
+    { "note": "the other supply is Bob's", "as": "Ann", "move": { "kind": "supply", "type": "nought" }, "to": "a1", "refused": "That belongs to Noughts" },
+    { "as": "Bob", "move": { "kind": "supply", "type": "nought" }, "to": "a1" },
+    { "as": "Ann", "move": { "kind": "supply", "type": "cross" }, "to": "c3" },
+    { "note": "a piece moves again by hand: nothing enforces the game", "as": "Bob", "move": "a1", "to": "a2", "log": "moved O a1 → a2" },
+    { "note": "Bob cannot move Ann's piece", "as": "Bob", "move": "b2", "to": "b1", "refused": "That belongs to Crosses" },
+    { "expect": ["t.find({ kind: 'piece', type: 'cross' }).length === 2", "t.where(id('a2')) === 'a2'", "t.at('a1').length === 0"] }
+  ]
+}

@@ -13,3 +13,10 @@
 /ocr/*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: credentialless
+
+# Card Table is never shown inside another page's frame (cardtable/SECURITY.md).
+# Only hosts that read this file send it (the pull-request previews); the
+# production site sends no headers, so cardtable/boot.js checks this itself.
+/cardtable/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY

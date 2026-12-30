@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Have an AI agent make a game — Card Table</title>
+  <meta name="description" content="What to give an AI agent, what to ask for, and how to check what it made.">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+  <script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="./"><span aria-hidden="true">🂡</span> Card Table <span class="sub">manual</span></a>
+    <a class="open" href="../">Open the table</a>
+    <nav aria-label="Manual">
+      <a href="./">Start</a>
+      <a href="play.html">Play</a>
+      <a href="make-a-game.html">Make a game</a>
+      <a href="rules.html">Script rules</a>
+      <a href="reference.html">Reference</a>
+      <a href="agents.html" aria-current="page">AI agents</a>
+      <a href="security.html">Safety</a>
+    </nav>
+  </div>
+</header>
+<div class="page">
+  <nav class="toc" aria-labelledby="toc-head">
+    <h2 id="toc-head">On this page</h2>
+    <ul>
+      <li><a href="#need">What you need</a></li>
+      <li><a href="#give">What to give it</a></li>
+      <li><a href="#prompt">A prompt to copy</a></li>
+      <li><a href="#check">Check what it made</a></li>
+      <li><a href="#trust">Is it safe to run?</a></li>
+      <li><a href="#chat">With a chat assistant only</a></li>
+      <li><a href="#agent-docs">What the agent reads</a></li>
+    </ul>
+  </nav>
+  <main id="main">
+<h1>Have an AI agent make a game</h1>
+<p class="lead">Describe the game; let an AI agent build it. Card Table has documentation written for agents, with a checker that they can run and complete examples. You bring the idea, and you check the result.</p>
+
+<h2 id="need">What you need</h2>
+<p>An AI agent that can <b>run commands and write files</b> on a computer: a coding agent in a terminal, an editor, or a cloud workspace. It should have Node, and it needs a copy of <a href="https://github.com/galkatzh/tools">the repository</a>, which it can fetch by itself.</p>
+<p>A chat assistant that cannot run anything can still write a simple box. Then you are the one who tests it: see <a href="#chat">below</a>.</p>
+
+<h2 id="give">What to give it</h2>
+<p>One address. It is the index of everything the agent needs:</p>
+<figure class="code"><figcaption>Address</figcaption><pre tabindex="0"><code>https://tools.galk.cc/cardtable/llms.txt</code></pre></figure>
+<p>And your game, as you would explain it to a friend: how many players, what is on the table, what is secret, what a turn is, how it ends. A page of rules is better than a paragraph. Say also:</p>
+<ul>
+  <li><b>How strict it should be.</b> Pieces only, and you play by hand? Turns and dealing? Or should every illegal move be refused? Each level is more work and more to test.</li>
+  <li><b>What must stay hidden</b>, and from whom.</li>
+  <li><b>Whether you play on phones.</b></li>
+  <li><b>Art:</b> your own pictures, or plain colours and letters.</li>
+</ul>
+
+<h2 id="prompt">A prompt to copy</h2>
+<p>Replace the parts in capitals.</p>
+<figure class="code"><figcaption>Prompt</figcaption><pre class="wrap" tabindex="0"><code>Make a game for Card Table, a shared tabletop in the browser.
+
+Its documentation for agents starts at https://tools.galk.cc/cardtable/llms.txt
+The source is https://github.com/galkatzh/tools, in the folder cardtable/.
+Get a copy of the repository, then read cardtable/docs/agents/README.md in full
+before you write anything, and follow its order of work.
+
+The game: NAME, for NUMBER players, about MINUTES minutes.
+RULES: WHAT IS ON THE TABLE, WHAT A TURN IS, HOW THE GAME ENDS, WHO WINS.
+Hidden information: WHAT IS SECRET, AND FROM WHOM.
+Enforcement: PIECES ONLY / TURNS AND DEALING / EVERY ILLEGAL MOVE REFUSED.
+Art: MY PICTURES IN FOLDER X / colours and letters only.
+We play on COMPUTERS / PHONES / BOTH.
+
+Where my rules are unclear, ask me before you build, or choose and tell me what
+you chose. Use no names, texts or pictures from commercial games.
+
+Before you say it is done:
+- the checker (node cardtable/tools/box.mjs check FOLDER) ends with OK;
+- a scenario plays a whole game, with illegal moves that are refused, and a
+  reload of the host's tab in the middle;
+- you have played it in the real app with two players, one of them on a phone
+  screen, and looked at the screenshots.
+
+Give me one .zip that I can upload, the screenshots, and a short note: how to
+start, how to play, what the rules enforce and what we must do by hand, and
+what you did not test.</code></pre></figure>
+
+<h2 id="check">Check what it made</h2>
+<p>“It works” from an agent is a claim. These checks take ten minutes.</p>
+<ol>
+  <li><b>Ask for the evidence.</b> The checker's last line should be <code>OK</code>, and there should be screenshots of a game in progress. If you have Node, run the checker yourself, from the repository's main folder:
+<pre tabindex="0"><code>node cardtable/tools/box.mjs check path/to/game.zip</code></pre></li>
+  <li><b>Upload it.</b> <a href="../">Open the app</a>, press <b>📦 Boxes</b>, then <b>⬆ Upload a game…</b>, and choose the zip. If it has rules, the app asks whether to enable them.</li>
+  <li><b>Play both sides.</b> Open the invite link in a private window or on your phone and play a whole game. An ordinary second tab does not work: it counts as the same player.</li>
+  <li><b>Try to break it.</b> Move when it is not your turn. Move the other player's piece. Drop a piece beside the board. Draw from an empty pile.</li>
+  <li><b>Look at the other screen</b> when something is meant to be secret. Can it be seen there, or read in the log?</li>
+  <li><b>Reload the host's tab</b> in mid-game. The turn and the score must still be right.</li>
+  <li><b>Finish and play again.</b> The end is where scripts are most often wrong.</li>
+</ol>
+<p>When something fails, tell the agent what you did, what you expected, and what the app said, word for word. The 💬 log is good evidence to copy.</p>
+
+<h2 id="trust">Is it safe to run?</h2>
+<p>A box without <code>rules.js</code> is only data. A box with rules contains a program that runs in the host's browser. The app keeps it away from your files, from the page and from the network, but <b>it sees every hidden card</b>, and it can be wrong or unfair. Read <a href="security.html#scripts">what a rules script can do</a>, and skim the script: the comments and the texts that it says to players tell you much, even if you do not program.</p>
+<p>The agent itself runs commands on your computer or in a workspace. That is between you and your agent: give it the permissions that you would give for any small project.</p>
+
+<h2 id="chat">With a chat assistant only</h2>
+<p>If your assistant can read web pages, give it these two addresses; if it cannot, paste their text into the chat:</p>
+<ul>
+  <li><a href="agents/README.md">https://tools.galk.cc/cardtable/docs/agents/README.md</a></li>
+  <li><a href="agents/game-json.md">https://tools.galk.cc/cardtable/docs/agents/game-json.md</a></li>
+</ul>
+<p>Ask for a <code>game.json</code> without rules first. Save it, upload it, and paste any error message back into the chat. When the pieces are right, ask for a <code>rules.js</code> in small steps (first the turns, then the legal moves), and add <a href="agents/rules.md">the rules reference</a> and <a href="agents/recipes.md">the recipes</a> to the chat. Test each step yourself, because the assistant cannot.</p>
+
+<h2 id="agent-docs">What the agent reads</h2>
+<p>These pages are written for machines, but they are plain text, and you may find them useful too:</p>
+<ul>
+  <li><a href="agents/README.md">The guide</a>: from the idea to the finished box, with a checklist.</li>
+  <li><a href="agents/game-json.md">game.json</a> and <a href="agents/rules.md">rules.js</a>: the complete references.</li>
+  <li><a href="agents/recipes.md">Recipes</a>: twelve tested patterns.</li>
+  <li><a href="agents/checking.md">Checking</a>, <a href="agents/pitfalls.md">pitfalls</a> and <a href="agents/art.md">art without an artist</a>.</li>
+  <li>Four complete games: <a href="agents/examples/noughts/README.md">Noughts and Crosses</a>, <a href="agents/examples/eights/README.md">Crazy Eights</a>, <a href="agents/examples/morris/README.md">Nine Men's Morris</a> and <a href="agents/examples/liars-dice/README.md">Liar's Dice</a>.</li>
+</ul>
+  <p class="next">Next: <a href="security.html">Is it safe?</a></p>
+  </main>
+</div>
+<footer class="site">
+  <p><a href="../">Card Table</a> runs in your browser. No account, no server of ours. This manual works without JavaScript.</p>
+</footer>
+</body>
+</html>

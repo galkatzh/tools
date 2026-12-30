@@ -72,8 +72,43 @@ class Bridge {
   }
   draw(pile) { this.send({ t: 'draw', id: pile }); }
   btn(id) { this.send({ t: 'btn', id }); }
+  /** Rolls dice (ids) together, in one roll. */
+  roll(...ids) { this.send({ t: 'roll', ids }); }
+  /** Takes a piece from a supply (an id or its type's name): onto the table (at x, y, or beside it), or into the hand. */
+  take(supply, x = null, y = null, hand = false) { this.send({ t: 'take', id: supply, x, y, hand }); }
+  /** Puts item `ref` on a board's spot `addr` ('e4', 'bar', 'map:c3'): an item id moves there; a supply (id or type name) hands out a piece there. */
+  place(ref, addr) { this.send({ t: 'place', id: ref, at: addr }); }
+  /** Answers the rules' question `id` (see state.asks) with `value`: an
+   *  option's index or label, an item id, an address, hand indices ([0, 3] or
+   *  '0,3'), a number — the tab turns it into the answer the host checks. */
+  answer(id, value) { this.send({ t: 'answer', id, v: value }); }
+  /** Selects item `id`: rules that want it may answer with a hint (state.hint). */
+  select(id) { this.send({ t: 'select', id }); }
+  /** Sits in named seat `id`; '-' stands up to watch, '+' sits down again (automatic seating). */
+  seat(id) { this.send(id === '-' ? { t: 'seat', watch: true } : id === '+' ? { t: 'seat', sit: true } : { t: 'seat', id }); }
+  /** Host: sets game box `box` up (its id or name; see state.boxes): `keep` keeps the table's items, `rules` enables
+   *  its rules — the host still confirms a box's rules on the page unless the box is built in. */
+  setup(box, keep = false, rules = false) { this.send({ t: 'setup', box, keep, rules }); }
+  /** Host: lays the box last set up (state.lastSetup) out again. */
+  reset() { this.send({ t: 'reset' }); }
+  /** One op on many items, as one action (spec §4i): `op` is move ({dx, dy}),
+   *  rot ({deg}: a turn by that much each), flip, roll (the dice among them),
+   *  lock, unlock, del, bag ({bag}: an id or a name) or hide; `ids` a list of
+   *  item ids (or names). The host skips the members you may not handle, and
+   *  says how many in one notice. */
+  group(op, ids, kw = {}) { this.send({ t: 'group', op, ids: [...ids], ...kw }); }
+  /** Hides pieces (ids) from the others, at once (spec §5i): you alone see their faces, and they are yours until revealed — dice under a cup. */
+  hide(...ids) { this.send({ t: 'hide', ids }); }
+  /** Turns hidden piece `id` face up for everyone (a flip; never of a piece face up already). */
+  reveal(id) { this.send({ t: 'reveal', id }); }
   route(req, res) {
-    const url = new URL(req.url, 'http://x');
+    let url;
+    // (a request line is anyone's on this computer to write: "//" is no URL, and must not end the bridge)
+    try { url = new URL(req.url, 'http://x'); } catch (err) {
+      console.error('bridge: a request with a malformed URL was refused:', err.message);
+      res.writeHead(400, { 'Access-Control-Allow-Origin': '*' });
+      return res.end('bad request');
+    }
     if (url.searchParams.get('token') !== this.token) {
       res.writeHead(403, { 'Access-Control-Allow-Origin': '*' });
       return res.end('bad token');
@@ -100,7 +135,7 @@ class Bridge {
       req.on('end', () => {
         const prev = this.state;
         try {
-          this.state = JSON.parse(body);
+          this.state = clean(JSON.parse(body));
         } catch (err) {
           console.error('bad state payload', err.message);
           res.writeHead(400, { 'Access-Control-Allow-Origin': '*' });
@@ -139,9 +174,9 @@ class Bridge {
 // ---------------------------------------------------------------------------
 // REPL
 const HELP = `commands:
-  hand                    your cards, with indices
-  table                   piles (with a face-up top card) and table cards
-  players                 who sits where (⏳ turn, ⭐ badges, 🏆)
+  hand                    your cards (and pieces), with indices
+  table                   cards, piles, pieces, supplies and bags
+  players                 who sits where (⏳ turn, ⭐ badges, 🏆, [seat], watching)
   log [n]                 last n log lines (default 15)
   buttons                 rules buttons you can press
   play <idx...> [--down]  play hand card(s) at your seat (--down = face down)
@@ -149,29 +184,96 @@ const HELP = `commands:
   draw [pile]             draw from a pile (default: biggest; id or name)
   deal [pile] [--up]      deal the top card onto the table
   shuffle [pile]          shuffle a pile
-  flip|peek|tohand <id>   flip / peek at / take a table card
+  flip|peek|tohand <id>   flip / peek at / take a table card (peek: a face-down card, a pile's top, a hidden piece)
+  hide <id...>            hide pieces from the others: you alone see their faces (dice: a cup)
+  reveal <id>             turn a hidden piece face up for everyone
   move <id> <x> <y>       move an item (table coords)
+  roll <id...> | roll all roll dice together (all: every die you may handle, at most 20)
+  face <id> <f>           turn a piece to face f (0, 1, …; not a die)
+  take <supply> [x y] [--hand]  take a piece from a supply (id or type name)
+  pull <bag> [x y] [--hand]     draw a random piece from a bag (id or name)
+  split <id> [n] [x y]    take n (default 1) off a ×N stack
+  place <ref> <addr>      put a piece on a board's spot (e4, bar, map:c3); a supply (id or type name) hands one out there
+  bag <id> <bag>          put a piece into a bag
+  lock|unlock <id>        lock an item in place, or free it
+  claim|release <id>      make an item yours, or nobody's
+  group <op> <id,id,…> [dx dy | deg | bag]  one op on many items: move dx dy, rot deg, flip, roll, lock, unlock, del, bag <bag>, hide
+  seat <id> | seat - | seat +   sit in a named seat; - stand up to watch; + sit down again
   btn <id>                press a rules button (see "buttons")
+  asks                    the rules' questions waiting for you (new ones print as they come)
+  answer <id> <value>     answer one: an option's label or number, an item id, a spot, hand indices (0,3), a number
+  select <id>             select a piece: the rules may hint where it can go
+  boxes                   the game boxes on this table (📜 has rules; "set up": the last one set up)
+  setup <box> [--keep] [--rules]  host: set a box up (id or name); --keep keeps the table, --rules runs its rules
+  reset                   host: set the last box up again
   chat <msg>              say something (also "!commands" for rules scripts)
   quit`;
 
 /** A card for the terminal: a text-only card's name is its (cut) quoted text, so show the full text instead. */
 function fmtCard(c) { return c.text && c.name.startsWith('“') ? `“${c.text}”` : c.name + (c.text && c.text !== c.name ? ` — ${c.text}` : ''); }
-/** Prints table text: names, cards and log lines come from other players, and
- *  their control characters (ESC sequences: clear screen, set title, OSC 52
- *  clipboard writes) must never reach the terminal. Newlines stay. */
-const out = (s) => console.log(String(s).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, ''));
+/** A table item as one line: every line keeps the `  [id] … @x,y` frame
+ *  (parsers split on it), then the owner, 🔒 and "🙈 hidden from others" (a
+ *  piece you see whose back the others see, spec §5i) when present (spec §2i). */
+function fmtItem(it) {
+  const at = ` @${it.x},${it.y}${it.at ? ` at:${it.at}` : ''}`, n = it.n ? ` ×${it.n}` : '';
+  const tail = `${it.owner ? ` owner:${it.owner}` : ''}${it.locked ? ' 🔒' : ''}${it.hiddenFromOthers ? ' 🙈 hidden from others' : ''}`;
+  const head = `  [${it.id}] `;
+  switch (it.kind) {
+    case 'card': return `${head}${it.up ? fmtCard(it) : 'face-down card'}${at}${tail}`;
+    case 'pile': return `${head}pile "${it.name || 'stack'}" ×${it.count}${it.top ? ` top: ${fmtTop(it.top)}` : ''}${at}${tail}`;
+    case 'bag': return `${head}bag "${it.name}" ×${it.count}${at}${tail}`;
+    case 'supply': return `${head}supply ${it.hidden ? 'of hidden pieces' : it.unknown ? '? unknown piece' : `${fmtPiece(it)} (${it.pieceKind})`} ∞${at}${tail}`;
+    case 'hidden': return `${head}hidden piece${n}${at}${tail}`;
+    case 'board': return `${head}board ${it.type} (board)${at}${tail}`;
+    case 'unknown': return `${head}? unknown piece${at}${tail}`;
+    default: return `${head}${fmtPiece(it)} (${it.kind})${n}${at}${tail}`;
+  }
+}
+/** A shown piece: its face's label (if any), then its type's name. */
+const fmtPiece = (p) => `${p.label != null ? `${p.label} ` : ''}${p.type}`;
+/** A pile's top: a hidden piece, a shown piece, or a card. */
+const fmtTop = (t) => (t.hidden ? 'hidden piece' : 'type' in t ? fmtPiece(t) : fmtCard(t));
+/** A hand entry: a card, or a piece (its label, then its type's name). */
+const fmtHand = (c) => (c.kind === 'piece' ? fmtPiece({ label: c.label, type: c.name }) : fmtCard(c));
+/** A game box as one line (spec §4i): its id, name, size, rules, where it comes from, and whether it was set up last. */
+function fmtBox(b, last) {
+  const from = b.builtin ? 'built in' : { upload: "a guest's upload", script: 'made by the rules' }[b.src] || "the host's";
+  return `  [${b.id}] ${b.name} — ${b.types} piece type${b.types === 1 ? '' : 's'}${b.rules ? ' · 📜 rules' : ''} · ${from}${b.id === last ? ' · set up' : ''}`;
+}
+/** Splits `args` into [the rest joined, x, y]: x and y when the last two are numbers. */
+function spot(args) {
+  const k = args.length;
+  return k >= 2 && args.slice(-2).every((a) => Number.isFinite(+a) && a !== '') ? [args.slice(0, -2).join(' '), +args[k - 2], +args[k - 1]] : [args.join(' '), null, null];
+}
+
+/** The characters a terminal obeys or hides, which no table text keeps: the
+ *  C0 and C1 controls (ESC sequences clear the screen, set the title, write
+ *  the clipboard) but the newline, and the ones that turn the text after
+ *  them around or show nothing (U+202E and its kin, zero-width spaces). */
+const UNSAFE = /[\x00-\x09\x0b-\x1f\x7f-\x9f\u00ad\u061c\u115f\u1160\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]/g;
+/** The tab's state as every program here reads it: each string without the
+ *  UNSAFE characters, all the way down — names, cards, log lines and button
+ *  ids come from other players (and from the host), and a bot that prints
+ *  one with console.log is as safe as the REPL. */
+const clean = (v) => (typeof v === 'string' ? v.replace(UNSAFE, '')
+  : Array.isArray(v) ? v.map(clean)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k.replace(UNSAFE, ''), clean(x)])) : v);
+/** Prints one line of table text: without the UNSAFE characters, and with a
+ *  line break inside it (a card's text may hold one) shown as ⏎ — so nothing
+ *  a player wrote starts a line of its own that reads as the table's. */
+const out = (s) => console.log(String(s).replace(UNSAFE, '').replace(/\n/g, ' ⏎ '));
 /** Throws `usage` unless args[0] is present and args[1..n) are finite numbers. */
 function need(args, n, usage) {
   if (args.length < n || args.slice(1, n).some((a) => !Number.isFinite(+a))) throw new Error(usage);
 }
 const STALE_MS = 25000; // a live tab re-polls at least every 20 s
+const GROUP_USAGE = 'group <op> <id,id,…> [dx dy | deg | bag] — op: move dx dy, rot deg, flip, roll, lock, unlock, del, bag <bag>, hide';
 
 function repl(bridge) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: '🂡 > ' });
   let logSeen = 0;
   bridge.on((s, prev) => {
-    if (!prev) out(`\n✅ tab connected: ${s.name} (${s.role}) in room ${s.room}`);
+    if (!prev) { console.log(''); out(`✅ tab connected: ${s.name} (${s.role}) in room ${s.room}`); }
     const fresh = s.log.filter((e) => e.ts > logSeen);
     for (const e of fresh) out(`  ▸ ${e.who}${e.chat ? ':' : ''} ${e.text}`);
     if (fresh.length) logSeen = Math.max(...s.log.map((e) => e.ts));
@@ -195,19 +297,25 @@ function runCmd(bridge, line) {
     out(`⚠ tab not seen for ${Math.round(bridge.idle() / 1000)}s — commands queue until it is back`);
   }
   switch (cmd) {
-    case 'help': return out(HELP);
+    case 'help': return console.log(HELP);
     case 'quit': return process.exit(0);
     case 'hand':
       if (!s.hand.length) return out('(empty hand)');
-      return s.hand.forEach((c) => out(` ${String(c.idx).padStart(2)}. ${fmtCard(c)}`));
+      return s.hand.forEach((c) => out(` ${String(c.idx).padStart(2)}. ${fmtHand(c)}`));
     case 'table':
-      return s.items.forEach((it) => out(it.kind === 'pile'
-        ? `  [${it.id}] pile "${it.name || 'stack'}" ×${it.count}${it.top ? ` top: ${fmtCard(it.top)}` : ''} @${it.x},${it.y}`
-        : `  [${it.id}] ${it.up ? fmtCard(it) : 'face-down card'} @${it.x},${it.y}`));
+      return s.items.forEach((it) => out(fmtItem(it)));
     case 'players':
-      return s.players.forEach((p) => out(`  ${p.winner ? '🏆' : p.turn ? '⏳' : ' '} ${p.name}${p.id === s.pid ? ' (you)' : ''} 🂠${p.cards}${p.badge ? ' ' + p.badge : ''}${p.online ? '' : ' (offline)'}`));
+      return s.players.forEach((p) => out(`  ${p.winner ? '🏆' : p.turn ? '⏳' : ' '} ${p.name}${p.id === s.pid ? ' (you)' : ''}${p.seatId ? ` [${p.seatId}]` : ''} 🂠${p.cards}${p.badge ? ' ' + p.badge : ''}${p.watching ? ' (watching)' : ''}${p.online ? '' : ' (offline)'}`));
     case 'log':
       return s.log.slice(-(+args[0] || 15)).forEach((e) => out(`  ${e.who}${e.chat ? ':' : ''} ${e.text}`));
+    case 'boxes':
+      return s.boxes.length ? s.boxes.forEach((b) => out(fmtBox(b, s.lastSetup))) : out('(no game boxes on this table)');
+    case 'setup': {
+      const box = args.filter((a) => !a.startsWith('--')).join(' ');
+      if (!box) throw new Error('setup <box> [--keep] [--rules] — see "boxes"');
+      return bridge.setup(box, args.includes('--keep'), args.includes('--rules'));
+    }
+    case 'reset': return bridge.reset();
     case 'buttons':
       return s.buttons.length ? s.buttons.forEach((b) => out(`  [${b.id}] ${b.label}`)) : out('(none)');
     case 'play': {
@@ -226,9 +334,60 @@ function runCmd(bridge, line) {
     case 'flip': case 'peek': case 'tohand': case 'btn':
       need(args, 1, `${cmd} <id>`);
       return bridge.send({ t: cmd === 'tohand' ? 'toHand' : cmd, id: args[0] });
+    case 'hide':
+      if (!args.length) throw new Error('hide <id...>');
+      return bridge.hide(...args);
+    case 'reveal':
+      need(args, 1, 'reveal <id>');
+      return bridge.reveal(args[0]);
     case 'move':
       need(args, 3, 'move <id> <x> <y>');
       return bridge.send({ t: 'move', id: args[0], x: +args[1], y: +args[2] });
+    case 'roll':
+      if (!args.length) throw new Error('roll <id...> | roll all');
+      return args[0] === 'all' ? bridge.send({ t: 'roll', all: true }) : bridge.roll(...args);
+    case 'face':
+      need(args, 2, 'face <id> <f>');
+      return bridge.send({ t: 'face', id: args[0], f: +args[1] });
+    case 'take': case 'pull': {
+      const [ref, x, y] = spot(args.filter((a) => a !== '--hand'));
+      if (!ref) throw new Error(`${cmd} <${cmd === 'take' ? 'supply' : 'bag'}> [x y] [--hand]`);
+      return bridge.send({ t: cmd, id: ref, x, y, hand: args.includes('--hand') });
+    }
+    case 'split': {
+      need(args, 1, 'split <id> [n] [x y]');
+      const nums = args.slice(1).map(Number);
+      if (nums.some((v) => !Number.isFinite(v)) || nums.length > 3) throw new Error('split <id> [n] [x y]');
+      const [n, x, y] = nums.length === 2 ? [null, ...nums] : nums;
+      return bridge.send({ t: 'split', id: args[0], n: n ?? null, x: x ?? null, y: y ?? null });
+    }
+    case 'place':
+      if (args.length < 2) throw new Error('place <ref> <addr>');
+      return bridge.place(args.slice(0, -1).join(' '), args.at(-1));
+    case 'bag':
+      if (args.length < 2) throw new Error('bag <id> <bag>');
+      return bridge.send({ t: 'toBag', id: args[0], bag: args.slice(1).join(' ') });
+    case 'lock': case 'unlock':
+      need(args, 1, `${cmd} <id>`);
+      return bridge.send({ t: 'lock', id: args[0], on: cmd === 'lock' });
+    case 'group': {
+      const [op, list, ...rest] = args, nums = rest.map(Number), n = { move: 2, rot: 1 }[op];
+      if (!list || (n !== undefined && (rest.length !== n || !nums.every(Number.isFinite))) || (op === 'bag' && !rest.length)) throw new Error(GROUP_USAGE);
+      return bridge.group(op, list.split(',').filter(Boolean), op === 'move' ? { dx: nums[0], dy: nums[1] } : op === 'rot' ? { deg: nums[0] } : op === 'bag' ? { bag: rest.join(' ') } : {});
+    }
+    case 'claim': case 'release':
+      need(args, 1, `${cmd} <id>`);
+      return bridge.send({ t: 'owner', id: args[0], to: cmd === 'claim' ? s.pid : null });
+    case 'seat':
+      need(args, 1, 'seat <id> | seat - | seat +');
+      return bridge.seat(args[0]);
+    case 'asks': return bridge.send({ t: 'asks' }); // (the tab writes the text: the same in both REPLs)
+    case 'answer':
+      if (args.length < 2) throw new Error('answer <id> <value>');
+      return bridge.answer(args[0], args.slice(1).join(' '));
+    case 'select':
+      need(args, 1, 'select <id>');
+      return bridge.select(args[0]);
     case 'chat': return bridge.send({ t: 'chat', msg: args.join(' ') });
     default: throw new Error(`unknown command "${cmd}" — try "help"`);
   }
@@ -255,4 +414,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((err) => { console.error(err); process.exit(1); });
-module.exports = { Bridge };
+module.exports = { Bridge, out, clean };

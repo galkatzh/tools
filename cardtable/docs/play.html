@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Playing and hosting — Card Table</title>
+  <meta name="description" content="Hosting, inviting, seats, cards, pieces, dice, private things and phones.">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+  <script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="./"><span aria-hidden="true">🂡</span> Card Table <span class="sub">manual</span></a>
+    <a class="open" href="../">Open the table</a>
+    <nav aria-label="Manual">
+      <a href="./">Start</a>
+      <a href="play.html" aria-current="page">Play</a>
+      <a href="make-a-game.html">Make a game</a>
+      <a href="rules.html">Script rules</a>
+      <a href="reference.html">Reference</a>
+      <a href="agents.html">AI agents</a>
+      <a href="security.html">Safety</a>
+    </nav>
+  </div>
+</header>
+<div class="page">
+  <nav class="toc" aria-labelledby="toc-head">
+    <h2 id="toc-head">On this page</h2>
+    <ul>
+      <li><a href="#host">Host a table</a></li>
+      <li><a href="#invite">Invite people</a></li>
+      <li><a href="#seats">Seats and watching</a></li>
+      <li><a href="#cards">Cards and hands</a></li>
+      <li><a href="#pieces">Pieces and boards</a></li>
+      <li><a href="#dice">Dice</a></li>
+      <li><a href="#private">Hidden pieces, racks and cups</a></li>
+      <li><a href="#phones">On a phone</a></li>
+      <li><a href="#rules">Games with rules</a></li>
+      <li><a href="#keep">Keep a game, or move it</a></li>
+      <li><a href="#trouble">When it does not work</a></li>
+    </ul>
+  </nav>
+  <main id="main">
+<h1>Playing and hosting</h1>
+<p class="lead">Short answers, by task. The same help, in brief, is behind the <b>?</b> button of the app.</p>
+
+<h2 id="host">Host a table</h2>
+<p>Whoever opens the <a href="../">app</a> without an invite link is the host of a new table. A row of games appears at the top; choose one, or close the row with <b>✕</b> and use the deck that is already there.</p>
+<figure>
+  <img src="img/new-table.webp" width="1400" height="636" alt="A new table: the toolbar along the top, a row of games headed What are we playing?, and one pile of 52 cards named Standard on the green felt.">
+  <figcaption>A new table. The toolbar holds your name, the table's size, + Deck, Copy invite, QR, 🎲 Games, 📦 Boxes, 📜 Rules, 🧭 reset the view, 💬 the log, and help.</figcaption>
+</figure>
+<p>Being the host means three things:</p>
+<ul>
+  <li><b>Your tab is the table.</b> When you close it, or your computer sleeps, the others see that the host left and the game is paused. Open the same link in the same browser and it goes on. The table cannot move to another person's browser by itself.</li>
+  <li><b>Some buttons are yours alone:</b> the table's size, 🎲 Games, setting up and resetting a game box, switching rules on and off, giving a piece to another player.</li>
+  <li><b>You are trusted.</b> Your browser holds all the hidden cards. The app does not show them to you, but a dishonest host could look.</li>
+</ul>
+
+<h2 id="invite">Invite people</h2>
+<p>Press <b>Copy invite</b> and paste the link wherever you talk to your friends, or press <b>QR</b> to show a code for a phone's camera. The link is the key to the table: anyone who has it can join. There is no way to take it back or to remove a player; if the link reached the wrong person, open a new table and invite again.</p>
+<p>The dot at the end of the toolbar shows the connection. Green with a number means that you are connected, and to how many people at the table, you included.</p>
+
+<h2 id="seats">Seats and watching</h2>
+<p>Each player gets a place at the table. Everyone sees the table turned so that their own place is at the bottom of their screen.</p>
+<ul>
+  <li>Some games have <b>named seats</b> (White, Black; North, South). The app gives them to the players when the game is set up. Click a seat's label and choose <b>Sit here</b> to change, or <b>Stand up (watch)</b>.</li>
+  <li>What is hidden at a named seat, such as a rack, belongs to whoever sits there: stand up and the next to take the seat sees it.</li>
+  <li>When all the named seats are taken, a further player watches. Watchers are listed at the top right with 👀. They see what is open on the table, but no hands and no hidden pieces. In a game without rules they can still move things, like anyone who stands at a table.</li>
+</ul>
+
+<h2 id="cards">Cards and hands</h2>
+<p>Drag a card to move it. Drop it on a pile to put it on top, or on another card to start a pile. Click a pile for its buttons:</p>
+<figure>
+  <img src="img/pile-buttons.webp" width="1000" height="400" alt="A selected pile of 52 cards with a row of buttons above it: Draw, Peek, Deal up, Deal down, Shuffle, Flip, turn by 90 degrees, and a bin to remove it.">
+</figure>
+<div class="scroll" tabindex="0" role="region" aria-label="Cards and hands"><table>
+<tr><th scope="col">To…</th><th scope="col">Do this</th></tr>
+<tr><td>draw a card into your hand</td><td>Double-click the pile, or press <b>Draw</b>. Only you see the card.</td></tr>
+<tr><td>put a card on the table</td><td><b>Deal↑</b> face up, <b>Deal↓</b> face down.</td></tr>
+<tr><td>play from your hand</td><td>Drag the card from the row at the bottom onto the table or onto a pile. Turn on <b>🂠 face-down</b> first to play it hidden.</td></tr>
+<tr><td>take a card into your hand</td><td>Drag it onto the row at the bottom.</td></tr>
+<tr><td>turn a card over</td><td>Double-click it, or press <b>Flip</b>.</td></tr>
+<tr><td>read a small card</td><td>Press <b>🔍</b>, or press and hold it on a phone.</td></tr>
+<tr><td>look at a face-down card</td><td>Press <b>Peek</b>. Only you see it, but the log tells everyone <em>that</em> you looked.</td></tr>
+<tr><td>sort your hand</td><td>Press <b>⇅ sort</b>. It changes only your own view.</td></tr>
+</table></div>
+<p>To add another deck, press <b>+ Deck</b>: a standard one, or your own pictures, one image per card.</p>
+
+<h2 id="pieces">Pieces and boards</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Pieces and boards"><table>
+<tr><th scope="col">To…</th><th scope="col">Do this</th></tr>
+<tr><td>move a piece</td><td>Drag it. On a board it snaps to the square, point or space under it; a dashed outline shows where it will land.</td></tr>
+<tr><td>take a new piece from a supply (marked ∞)</td><td>Drag one out. It never runs out. Drop a piece back on its supply to return it.</td></tr>
+<tr><td>take one from a stack (marked ×5)</td><td>Drag: one comes off. <kbd>Shift</kbd>+drag, or <b>✥ Move all</b>, moves the whole stack.</td></tr>
+<tr><td>draw from a bag</td><td>Double-click it, or press <b>Draw</b>. You get one of its pieces at random.</td></tr>
+<tr><td>turn a piece</td><td><b>⟲</b> and <b>⟳</b>, or the keys <kbd>R</kbd> and <kbd>Shift</kbd>+<kbd>R</kbd>. <kbd>F</kbd> turns it over.</td></tr>
+<tr><td>move several at once</td><td><kbd>Shift</kbd>+drag a box around them. On a phone, tap <b>⬚</b> first, then draw the box with one finger. Then drag any of them.</td></tr>
+<tr><td>see what lies in a crowded place</td><td>Press <b>⋯ Inspect</b>, or tap the number on it.</td></tr>
+<tr><td>keep a piece in place</td><td>The host presses <b>🔒 Lock</b>.</td></tr>
+<tr><td>make a piece yours</td><td>Press <b>👤 Claim</b>. Then nobody else can move it, not even the host. So when you capture a piece in a game without rules, its owner takes it off the board.</td></tr>
+</table></div>
+<div class="note"><p><b>There is no undo.</b> A big removal asks first (“Remove all 52?”), but the <kbd>Delete</kbd> key does not. If something goes wrong, move it back by hand.</p></div>
+
+<h2 id="dice">Dice</h2>
+<p>Double-click a die to roll it, together with the dice that touch it. Or select it and press <b>🎲 Roll</b> or <kbd>Space</kbd>. The host's browser makes the roll and the log records it for everyone, so nobody can quietly roll again.</p>
+
+<h2 id="private">Hidden pieces, racks and cups</h2>
+<p>Your hand is private. Pieces on the table can be private too:</p>
+<ul>
+  <li><b>🙈 Hide</b> (key <kbd>H</kbd>) shows a piece's back to everybody but you. On dice it is a cup: roll them hidden and only you see the result. <b>Reveal</b> shows them to all. Only pieces that have a back can be hidden.</li>
+  <li><b>A rack or a screen</b> is a hatched area with a lock, such as “🔒 Your rack”. Whatever you set down in yours, only you can see.</li>
+</ul>
+<figure class="tall">
+  <img src="img/phone.webp" width="640" height="1090" alt="A domino game on a phone. At the top Ann's rack with seven tiles face down; at the bottom, in a hatched area labelled Your rack, seven tiles whose dots only this player sees.">
+  <figcaption>Dominoes on Bob's phone. His own seven tiles are open to him; Ann's are blank, and his browser never receives what they are.</figcaption>
+</figure>
+
+<h2 id="phones">On a phone</h2>
+<ul>
+  <li>Pinch to zoom and to turn the table; drag the empty felt to move it. <b>🧭</b> brings your view back.</li>
+  <li>Tap a piece for its buttons. Press and hold it to read it.</li>
+  <li>Swipe your hand sideways to see more of it. Drag a card upward to play it.</li>
+  <li><b>💬</b> opens the log and the chat.</li>
+  <li>A phone can host, but the table may pause when its screen locks or you switch to another app. A computer is the better host.</li>
+</ul>
+
+<h2 id="rules">Games with rules</h2>
+<p>When a game has rules, its script runs in the host's browser. Then:</p>
+<ul>
+  <li>The seat to move is marked, and your own screen says <b>⏳ Your turn</b>.</li>
+  <li>A move that is not allowed goes back, with the reason: “🚫 Not your turn”.</li>
+  <li>The rules can ask you something, in a panel at the bottom. Tap one of the answers or one of the highlighted pieces.</li>
+  <li>Everyone can read the script behind <b>📜</b>. The host can switch it off there and go on by hand.</li>
+</ul>
+<figure>
+  <img src="img/question.webp" width="1400" height="916" alt="A nine men's morris board. A panel along the bottom reads: A mill! Remove one of black's men. Tap one of the highlighted pieces. The seat label of the player to move is marked with an hourglass.">
+  <figcaption>The rules ask Ann which piece she takes.</figcaption>
+</figure>
+
+<h2 id="keep">Keep a game, or move it</h2>
+<p>The host's browser saves the table by itself. To keep it for longer, or to continue on another computer, press <b>📦</b> and then <b>⬇ Export…</b> under “Export this table”. You get a file; upload it at any table with <b>📦 → ⬆ Upload a game…</b> and it goes on from there.</p>
+<ul>
+  <li>The file contains <b>every hidden card</b>. Do not send it to somebody you are playing against.</li>
+  <li>Safari deletes what a site has saved when you have not visited the site for seven days. Export a game you want to come back to.</li>
+</ul>
+
+<h2 id="trouble">When it does not work</h2>
+<dl>
+  <dt>A friend cannot connect</dt>
+  <dd>The players' browsers must reach each other directly. Some company, school and mobile networks prevent that. Try another network, for example a phone's hotspot instead of the office Wi-Fi, and check that the host's tab is open.</dd>
+  <dt>“That belongs to…” or “That is locked in place”</dt>
+  <dd>The piece has an owner, or it is locked. Its owner can move it. The owner or the host can press <b>👤 Release</b>, and the host can give it to somebody else.</dd>
+  <dt>“Not a move in this game”</dt>
+  <dd>The running rules allow only their own moves. The host can switch them off in <b>📜</b>.</dd>
+  <dt>A wrong name, or you came back as somebody else</dt>
+  <dd>Your name can be changed at any time in the toolbar. The app knows you by your browser: from another browser you join as a new player.</dd>
+  <dt>Which browsers work?</dt>
+  <dd>Current Chrome, Edge, Firefox and Safari; on an iPhone or iPad, iOS 15.4 or later.</dd>
+</dl>
+  <p class="next">Next: <a href="make-a-game.html">Make your own game</a></p>
+  </main>
+</div>
+<footer class="site">
+  <p><a href="../">Card Table</a> runs in your browser. No account, no server of ours. This manual works without JavaScript.</p>
+</footer>
+</body>
+</html>
