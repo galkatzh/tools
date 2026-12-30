@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Is it safe? — Card Table</title>
+  <meta name="description" content="Who can see and do what: the host, guests, watchers, rules scripts, game boxes, relays.">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+  <script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="./"><span aria-hidden="true">🂡</span> Card Table <span class="sub">manual</span></a>
+    <a class="open" href="../">Open the table</a>
+    <nav aria-label="Manual">
+      <a href="./">Start</a>
+      <a href="play.html">Play</a>
+      <a href="make-a-game.html">Make a game</a>
+      <a href="rules.html">Script rules</a>
+      <a href="reference.html">Reference</a>
+      <a href="agents.html">AI agents</a>
+      <a href="security.html" aria-current="page">Safety</a>
+    </nav>
+  </div>
+</header>
+<div class="page">
+  <nav class="toc" aria-labelledby="toc-head">
+    <h2 id="toc-head">On this page</h2>
+    <ul>
+      <li><a href="#short">The short version</a></li>
+      <li><a href="#who">Who can see and do what</a></li>
+      <li><a href="#host">The host</a></li>
+      <li><a href="#guests">Other guests</a></li>
+      <li><a href="#link">The invite link</a></li>
+      <li><a href="#scripts">Rules scripts</a></li>
+      <li><a href="#network">What goes over the internet</a></li>
+      <li><a href="#stored">What is stored, and where</a></li>
+      <li><a href="#limits">Honest limits</a></li>
+      <li><a href="#advice">Good habits</a></li>
+    </ul>
+  </nav>
+  <main id="main">
+<h1>Is it safe?</h1>
+<p class="lead">Card Table is made for playing with people you know. It protects guests' cards from other guests well. It does not protect anybody from a dishonest host, and it cannot hide the players' internet addresses from each other.</p>
+
+<h2 id="short">The short version</h2>
+<ul>
+  <li>No account, no server of ours, no advertising and no tracking in the app. Your table is stored in the host's browser and nowhere else.</li>
+  <li><b>Choose a host you trust.</b> The host's browser holds every hidden card.</li>
+  <li><b>Players connect directly</b>, so they can learn each other's IP address, as in many video calls.</li>
+  <li><b>The invite link is the only lock.</b> Whoever has it can come in, and you cannot throw anyone out.</li>
+  <li><b>Enable a game's rules only if you trust where it came from</b>, as you would with any small program.</li>
+</ul>
+
+<h2 id="who">Who can see and do what</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="What each one sees and can do"><table class="stack">
+<caption>What each one sees and can do</caption>
+<tr><th scope="col">Who</th><th scope="col">Can see</th><th scope="col">Can do</th><th scope="col">Cannot</th></tr>
+<tr><td><b>Host</b></td><td data-th="Can see">With some effort, everything: all hands, piles, bags and hidden pieces</td><td data-th="Can do">Change the table at will, run rules, change the software in their own browser</td><td data-th="Cannot">Read files on your computer</td></tr>
+<tr><td><b>Guest</b></td><td data-th="Can see">The open table, their own hand and pieces, how many cards others hold, the log</td><td data-th="Can do">Move anything that is not locked or owned; upload a game, which the host may set up</td><td data-th="Cannot">See another player's hidden cards; act in another player's name</td></tr>
+<tr><td><b>Watcher</b></td><td data-th="Can see">The open table and the log</td><td data-th="Can do">Chat, and handle unowned things as a guest can, unless the rules refuse it</td><td data-th="Cannot">See any hand</td></tr>
+<tr><td><b>Rules script</b></td><td data-th="Can see">Everything on the table, hidden things included</td><td data-th="Can do">Move, deal, reveal, and tell anybody anything</td><td data-th="Cannot">Reach your files, the page, other sites, or the other players' computers</td></tr>
+<tr><td><b>Game box without rules</b></td><td data-th="Can see">Nothing</td><td data-th="Can do">Bring pictures and texts that every player's browser shows</td><td data-th="Cannot">Run any code</td></tr>
+</table></div>
+
+<h2 id="host">The host</h2>
+<p>There is no neutral computer in the middle, so somebody has to know where every card is, and that is the host's browser. The app does not show the host what is hidden, but a host with technical skill can look, or change the shuffle. The host is like the dealer at a home game: pick someone you trust, and do not play for real money.</p>
+<p>The host cannot use the app to reach your files. Your browser takes the host's messages as data to check and to show, never as a program to run.</p>
+
+<h2 id="guests">Other guests</h2>
+<p>A guest's browser is never sent what the guest may not see: not another player's hand, not a face-down card, not the order of a pile, not the contents of a bag. Someone who opens the browser's developer tools finds nothing there. Looking at a face-down card (<b>Peek</b>) is possible in a free game and is written in the log for all to read.</p>
+<p>Guests cannot pose as the host or as each other: the host's messages are signed, and your browser makes a separate secret key for your seat at each table, so a host cannot use it to take your seat somewhere else.</p>
+<p>At a game with named seats ("Red", "North"), what is hidden at a seat belongs to <b>whoever sits there</b>. A player who stands up leaves their rack or cup to the next one to take that seat, and the host can seat players. A rules script can forbid it during a game; without rules, agree on it.</p>
+<p>At a table without rules, guests can move and remove what lies there, as at a real table. There is no undo and no way to remove a person. If somebody spoils the game, open a new table and invite the others.</p>
+<p>The names of a game's cards and pieces are not secret: every player's browser receives the whole list of them, but not where each one is. Whoever uploads a game knows the order in which it was written, so shuffle the piles.</p>
+
+<h2 id="link">The invite link</h2>
+<p>The link holds the table's address and its password in the part after the <code>#</code>, which browsers do not send to any web server. Treat it like a key: do not post it in public. It cannot be changed later. To shut somebody out, open a new table.</p>
+
+<h2 id="scripts">Rules scripts</h2>
+<p>A game box can include a program. It runs only in the host's browser, and only after the host presses <b>Enable rules</b>. Everyone at the table can read its text behind <b>📜</b>.</p>
+<ul>
+  <li><b>It sees all hidden cards and can reveal them.</b> A script can also cheat quietly, for example by dealing one player better cards.</li>
+  <li><b>It is kept in a closed room.</b> It has no access to the page, your files, stored data or the network, and a script that hangs is stopped after a few seconds. The page's security policy lets it load code only from this site and the few library files it uses itself (named below), and a script is bound by the same limit, so it cannot send what it sees to anyone's server. A script that crashes the host's tab while it runs is left switched off when the table is opened again.</li>
+  <li><b>This is a strong fence, not a guarantee.</b> Browsers have faults and so may this app. If you do not trust the author, choose <b>Set up without rules</b> and play by hand.</li>
+</ul>
+<p>A box without rules is data: names, numbers and pictures. The app checks each field, limits the sizes and redraws every picture before using it. SVG files, which can contain code, are refused.</p>
+
+<h2 id="network">What goes over the internet</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Who is involved, and what they learn"><table class="stack">
+<caption>Who is involved, and what they learn</caption>
+<tr><th scope="col">Who</th><th scope="col">What for</th><th scope="col">What they learn</th></tr>
+<tr><td>The other players</td><td data-th="What for">The game itself, directly between browsers and encrypted</td><td data-th="What they learn">Your IP address, your nickname, what you do at the table</td></tr>
+<tr><td>Public relays (servers of the Nostr network)</td><td data-th="What for">Helping the browsers find each other</td><td data-th="What they learn">Your IP address, the time, and an encrypted greeting. Never a card, a name or a chat line</td></tr>
+<tr><td>Address servers of Google and Cloudflare (STUN)</td><td data-th="What for">Telling your browser its own public address</td><td data-th="What they learn">Your IP address and the time</td></tr>
+<tr><td>jsDelivr, a library host</td><td data-th="What for">Three open source code libraries that the app uses, in fixed versions</td><td data-th="What they learn">That your browser loaded them</td></tr>
+<tr><td>GitHub Pages</td><td data-th="What for">The app's own files</td><td data-th="What they learn">What any web server learns when you open a page. Not the invite link's secret part</td></tr>
+</table></div>
+<p>An IP address tells roughly where you are and which provider you use, not your name or your street. If that matters to you, use a VPN, or do not play with strangers.</p>
+<p>The code libraries are not verified by a checksum, so the app trusts jsDelivr to deliver what it should. This is common on the web, and it is still trust.</p>
+
+<h2 id="stored">What is stored, and where</h2>
+<ul>
+  <li><b>In your own browser:</b> your nickname, a random player number, the pictures of games you have seen, and, if you host, your tables with all their cards.</li>
+  <li>The app shares its web address with the other small tools on <code>tools.galk.cc</code>. Browsers keep data per address, so those tools could technically read what this one stored. They come from the same author.</li>
+  <li>A host can find out whether your browser already has a certain game's pictures, because it asks only for the missing ones.</li>
+  <li>To remove everything, delete the site's data in your browser's settings. A table you host is then gone, unless you exported it.</li>
+  <li>An <b>exported</b> table contains every hidden card in readable form.</li>
+</ul>
+
+<h2 id="limits">Honest limits</h2>
+<ul>
+  <li>The game stops while the host is away, and it cannot be moved to another host except by export and upload.</li>
+  <li>Some networks do not let browsers connect directly. The app has no relay for the game itself, so such players cannot join from there.</li>
+  <li>No protection against a determined nuisance: a person with the link can fill the table or come back under another name.</li>
+  <li>The terminal connection, for players who use the command line, starts only from a special link and asks before a program may play your seat. Say no if you did not start it yourself. Whoever has the address the terminal tool printed, and can reach your computer's local network port, controls your seat: share the invite, never that address.</li>
+  <li>The app refuses to run inside another site's frame, and refuses an invite link that does not name a host it can verify.</li>
+  <li>A game's pictures are limited in number and size, not in the memory they take once shown: a box of very large pictures can slow or close a phone's browser. The host can remove its pieces.</li>
+  <li>The app has not been checked by an outside security firm, and its own checks were run in Chromium and Firefox, not in Safari.</li>
+</ul>
+
+<p>The full report, with what was tested, what was not and every finding, is <a href="https://github.com/galkatzh/tools/blob/main/cardtable/SECURITY.md">SECURITY.md in the source</a>. To report a fault, <a href="https://github.com/galkatzh/tools/issues">open an issue</a>; if it would let someone harm other players, say what it does and keep the steps to yourself until the author asks.</p>
+
+<h2 id="advice">Good habits</h2>
+<ol>
+  <li>Play with people you know, and let the most trusted one host.</li>
+  <li>Send the link privately, and open a new table for each group.</li>
+  <li>Read, or have someone read, a script before you enable it.</li>
+  <li>Do not write anything in the chat that you would not say at a table.</li>
+</ol>
+  </main>
+</div>
+<footer class="site">
+  <p><a href="../">Card Table</a> runs in your browser. No account, no server of ours. This manual works without JavaScript.</p>
+</footer>
+</body>
+</html>

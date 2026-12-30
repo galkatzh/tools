@@ -97,6 +97,27 @@ const { ok, section } = h;
   under a fresh player id; and `table(template, players)`: a rules template
   running on a real `core.js` table in Node).
 
+## The documentation and its tools
+
+The documents under `docs/` are tested, so that they cannot drift from the
+code unnoticed:
+
+- `core-docs.test.mjs` (plain Node, seconds): the checker `tools/box.mjs`;
+  every example under `docs/agents/examples/` (its `scenario.json` and any
+  `scenario-*.json`, and its packed `.zip`); every labelled code block of
+  `docs/agents/*.md` and of the pages under `docs/` (`data-check` on a
+  `<pre>`); a drift guard (every hook, action, `t` member, `game.json` field
+  and limit is named by the references); and every link of `llms.txt`, the
+  documents and the pages.
+- `t-docs.js` (browser): plays the guide's first game and each example's
+  `play.js` in the real app, and draws the art page's SVG with
+  `tools/svg2png.js`.
+
+A new code block in a document needs a label the test knows (the top of
+`core-docs.test.mjs` lists them). The tools are `tools/box.mjs` (check and
+pack a box), `tools/play.js` (drive the real app from a script of your own)
+and `tools/svg2png.js`; `docs/agents/checking.md` is their manual.
+
 ## The wire, for raw peers and state checks
 
 The host sends each peer a snapshot (`kind: 'snap'`: the whole public

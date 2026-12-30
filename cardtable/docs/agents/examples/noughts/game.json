@@ -1,0 +1,21 @@
+{
+  "name": "Noughts and Crosses",
+  "players": [2, 2],
+  "table": { "shape": "rect", "w": 900, "h": 1000, "felt": "#1f4d3a" },
+  "seats": [
+    { "id": "x", "name": "Crosses", "edge": "bottom", "color": "#c0392b" },
+    { "id": "o", "name": "Noughts", "edge": "top", "color": "#2563eb" }
+  ],
+  "pieces": [
+    { "id": "board", "name": "Board", "kind": "board", "w": 540, "primary": true,
+      "faces": [{ "color": "#f3e9d2" }],
+      "grid": { "type": "square", "cols": 3, "rows": 3, "cell": 160, "x": 30, "y": 30, "labels": "chess" } },
+    { "id": "cross", "name": "Cross", "kind": "token", "w": 120, "faces": [{ "color": "#c0392b", "label": "X" }] },
+    { "id": "nought", "name": "Nought", "kind": "token", "w": 120, "faces": [{ "color": "#2563eb", "label": "O" }] }
+  ],
+  "setup": [
+    { "piece": "board", "at": "center", "lock": true },
+    { "supply": "cross", "at": [390, 790], "owner": "seat:x" },
+    { "supply": "nought", "at": [390, 90], "owner": "seat:o" }
+  ]
+}

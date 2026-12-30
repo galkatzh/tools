@@ -1,0 +1,31 @@
+{
+  "note": "Seed 3 fixes the dice. Ann sits South, Bob North. The expectations work out who must lose from the dice themselves.",
+  "players": ["Ann", "Bob"],
+  "seed": 3,
+  "steps": [
+    { "note": "five dice each; the empty seats' dice are gone", "expect": ["t.find({ kind: 'die' }).length === 10", "data.dice.south === 5 && data.dice.north === 5 && !data.dice.west", "pub.turn === P.Ann"] },
+    { "note": "Ann sees her own dice and only the backs of Bob's; Bob the reverse",
+      "expect": ["t.find({ kind: 'die', owner: 'seat:south' }).every((x) => 'f' in view('Ann').items[x.id] && !('f' in view('Bob').items[x.id]))",
+                 "t.find({ kind: 'die', owner: 'seat:north' }).every((x) => 'f' in view('Bob').items[x.id] && !('f' in view('Ann').items[x.id]))",
+                 "!log.some((l) => /rolled.*[1-6⚀-⚅]/.test(l))"] },
+    { "note": "the dice cannot be touched", "as": "Bob", "act": { "t": "flip", "id": { "kind": "die", "owner": "seat:north" } }, "refused": "Not a move in this game" },
+    { "as": "Bob", "act": { "t": "peek", "id": { "kind": "die", "owner": "seat:south" } }, "refused": "Not a move in this game" },
+    { "note": "the buttons are the mover's alone", "expect": ["view('Ann').buttons.map((b) => b.label).join() === 'Bid'", "view('Bob').buttons.length === 0"] },
+    { "as": "Bob", "act": { "t": "rulesBtn", "id": "bid" }, "refused": "not available to you" },
+    { "note": "Ann bids 2 × ⚂: two questions", "as": "Ann", "press": "Bid", "expect": "view('Ann').asks[0].id === 'count' && view('Ann').asks[0].max === 10" },
+    { "as": "Ann", "answer": 2, "expect": "view('Ann').asks[0].id === 'face' && view('Ann').asks[0].options.length === 6" },
+    { "as": "Ann", "answer": "⚂", "log": "Ann bids 2 × ⚂", "expect": ["pub.turn === P.Bob", "view('Bob').buttons.map((b) => b.label).join() === 'Raise the bid,Call liar'"] },
+    { "note": "Bob raises: the same count needs a higher face", "as": "Bob", "press": "Raise the bid", "expect": "view('Bob').asks[0].min === 2" },
+    { "as": "Bob", "answer": 2, "expect": "view('Bob').asks[0].options.join('') === '⚃⚄⚅'" },
+    { "note": "the host's tab reloads while Bob's question waits", "reload": true, "expect": "view('Bob').asks[0].id === 'face'" },
+    { "as": "Bob", "answer": "⚄", "log": "Bob bids 2 × ⚄", "expect": "pub.turn === P.Ann" },
+    { "note": "Ann calls: every die is shown to everyone", "as": "Ann", "press": "Call liar",
+      "expect": ["t.find({ kind: 'die' }).every((x) => 'f' in view('Ann').items[x.id] && 'f' in view('Bob').items[x.id])",
+                 "data.loser === (t.find({ kind: 'die' }).filter((x) => x.f === 4).length >= 2 ? 'south' : 'north')",
+                 "last.said.length === 1 && last.said[0].includes('loses a die')"] },
+    { "note": "anyone starts the next round; the loser is a die down and the dice are hidden again", "as": "Bob", "press": "Next round",
+      "expect": ["t.find({ kind: 'die' }).length === 9", "data.dice[data.turn] === 4", "t.find({ kind: 'die' }).every((x) => x.up === false)",
+                 "t.find({ kind: 'die', owner: 'seat:south' }).every((x) => !('f' in view('Bob').items[x.id]))"] },
+    { "note": "nobody may stand up while their dice are in play: the next to sit there would see them", "as": "Bob", "act": { "t": "seat", "watch": true }, "refused": "Keep your seat" }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "name": "Nine Men's Morris",
+  "players": [2, 2],
+  "table": { "shape": "rect", "w": 800, "h": 1000, "felt": "#27402f" },
+  "seats": [
+    { "id": "white", "name": "White", "edge": "bottom", "color": "#e7e5e4" },
+    { "id": "black", "name": "Black", "edge": "top", "color": "#44403c" }
+  ],
+  "pieces": [
+    { "id": "board", "name": "Board", "kind": "board", "w": 600, "primary": true,
+      "faces": [{ "color": "#d9b77e" }],
+      "spaces": [
+        { "id": "a7", "x": 60, "y": 60, "r": 38, "mark": "dot" },
+        { "id": "d7", "x": 300, "y": 60, "r": 38, "mark": "dot" },
+        { "id": "g7", "x": 540, "y": 60, "r": 38, "mark": "dot" },
+        { "id": "g4", "x": 540, "y": 300, "r": 38, "mark": "dot" },
+        { "id": "g1", "x": 540, "y": 540, "r": 38, "mark": "dot" },
+        { "id": "d1", "x": 300, "y": 540, "r": 38, "mark": "dot" },
+        { "id": "a1", "x": 60, "y": 540, "r": 38, "mark": "dot" },
+        { "id": "a4", "x": 60, "y": 300, "r": 38, "mark": "dot" },
+        { "id": "b6", "x": 140, "y": 140, "r": 38, "mark": "dot" },
+        { "id": "d6", "x": 300, "y": 140, "r": 38, "mark": "dot" },
+        { "id": "f6", "x": 460, "y": 140, "r": 38, "mark": "dot" },
+        { "id": "f4", "x": 460, "y": 300, "r": 38, "mark": "dot" },
+        { "id": "f2", "x": 460, "y": 460, "r": 38, "mark": "dot" },
+        { "id": "d2", "x": 300, "y": 460, "r": 38, "mark": "dot" },
+        { "id": "b2", "x": 140, "y": 460, "r": 38, "mark": "dot" },
+        { "id": "b4", "x": 140, "y": 300, "r": 38, "mark": "dot" },
+        { "id": "c5", "x": 220, "y": 220, "r": 38, "mark": "dot" },
+        { "id": "d5", "x": 300, "y": 220, "r": 38, "mark": "dot" },
+        { "id": "e5", "x": 380, "y": 220, "r": 38, "mark": "dot" },
+        { "id": "e4", "x": 380, "y": 300, "r": 38, "mark": "dot" },
+        { "id": "e3", "x": 380, "y": 380, "r": 38, "mark": "dot" },
+        { "id": "d3", "x": 300, "y": 380, "r": 38, "mark": "dot" },
+        { "id": "c3", "x": 220, "y": 380, "r": 38, "mark": "dot" },
+        { "id": "c4", "x": 220, "y": 300, "r": 38, "mark": "dot" }
+      ],
+      "links": [
+        ["a7","d7"], ["d7","g7"], ["g7","g4"], ["g4","g1"], ["g1","d1"], ["d1","a1"], ["a1","a4"], ["a4","a7"], 
+        ["b6","d6"], ["d6","f6"], ["f6","f4"], ["f4","f2"], ["f2","d2"], ["d2","b2"], ["b2","b4"], ["b4","b6"], 
+        ["c5","d5"], ["d5","e5"], ["e5","e4"], ["e4","e3"], ["e3","d3"], ["d3","c3"], ["c3","c4"], ["c4","c5"], 
+        ["d7","d6"], ["d6","d5"], ["g4","f4"], ["f4","e4"], ["d1","d2"], ["d2","d3"], ["a4","b4"], ["b4","c4"]
+      ] },
+    { "id": "white", "name": "White man", "kind": "token", "w": 64, "faces": [{ "color": "#f5f5f4" }] },
+    { "id": "black", "name": "Black man", "kind": "token", "w": 64, "faces": [{ "color": "#1c1917" }] }
+  ],
+  "setup": [
+    { "piece": "board", "at": "center" },
+    { "supply": "white", "at": [368, 830], "owner": "seat:white" },
+    { "supply": "black", "at": [368, 106], "owner": "seat:black" }
+  ],
+  "rules": "rules.js"
+}

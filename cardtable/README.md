@@ -20,6 +20,12 @@ a simple dealer, keeps the free
 table, or opens the 📜 script editor; the **🎲 Games** button offers the
 same picker any time.
 
+**Manual:** the [pages for people](https://tools.galk.cc/cardtable/docs/)
+(how to play, make a game, script its rules, what is safe) are in
+[`docs/`](docs/); [`llms.txt`](llms.txt) leads an AI agent through making a
+game and checking it from a shell (`node cardtable/tools/box.mjs check
+<folder>`), with its documents in [`docs/agents/`](docs/agents/README.md).
+
 The table is **round** (a game box can bring a rectangle: see *Pieces, dice
 and boards*) and everyone gets a **seat** on the rim (host-assigned
 into the largest empty arc, so two players sit opposite, a third between
@@ -736,9 +742,10 @@ together, or as one **`.zip`** of them:
   its setup, rules and saved rules state never leave the host.
 
 **Every field.** Sizes and places are table units (a card is 100 × 140); an
-item's `[x, y]` is its top-left corner, an address centres it. A field not
-listed is refused, naming itself ("pieces[2] («crate»): stack must be one
-of pile, count, none"). The quickest way to a box of your own is to set up
+item's `[x, y]` is its top-left corner, an address centres it. A wrong
+value is refused, naming itself ("pieces[2] («crate»): stack must be one
+of pile, count, none"); a field not listed is ignored without a word
+(`tools/box.mjs check` warns about it). The quickest way to a box of your own is to set up
 a built-in one (Draughts, Backgammon, Dominoes) and *Export this table*:
 its `game.json` is a worked example of most of these.
 

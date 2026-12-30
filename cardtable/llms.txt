@@ -1,0 +1,40 @@
+# Card Table — making a game
+
+> Card Table is a serverless multiplayer tabletop in the browser: one player hosts a table, the others join by a link, and everybody moves cards, pieces and dice on it. A game is a "game box" — a `game.json`, optional images and an optional `rules.js`, uploaded as loose files or one `.zip` with the app's 📦 button. These documents let an AI agent with a shell make such a game, check it from the command line, play it in the real app, and hand it to a person.
+
+The app: https://tools.galk.cc/cardtable/ — its files are static and are served from the same address as they lie in the repository under `cardtable/`. Each entry below gives the path in the repository and links to the deployed file.
+
+Read `cardtable/docs/agents/README.md` first, in full. It names the page for everything else.
+
+## Documents
+
+- [`cardtable/docs/agents/README.md`](https://tools.galk.cc/cardtable/docs/agents/README.md): START HERE. What a game is, who runs what, how to choose features, a first game built step by step with its test, the order of work, the checklist to run before saying "done", and a template for the note to the person.
+- [`cardtable/docs/agents/game-json.md`](https://tools.galk.cc/cardtable/docs/agents/game-json.md): Reference for `game.json`: every field at every level with its type, default and limits; the setup grammar; addresses; seats; decks; backs, faces and boards; and the exact error text for each wrong value.
+- [`cardtable/docs/agents/rules.md`](https://tools.galk.cc/cardtable/docs/agents/rules.md): Reference for `rules.js`: the shape of a script and when it runs, every hook, every action type and its fields, every method of the table object `t`, buttons, questions, hints, secrets, state, randomness, what a script cannot do, and the limits.
+- [`cardtable/docs/agents/recipes.md`](https://tools.galk.cc/cardtable/docs/agents/recipes.md): Twelve tested patterns, each a small complete game with its scenario: turns, refusals, legal-move hints, dealing, scores, the end and a rematch, phases, hidden simultaneous choices, hidden hands and racks, dice, captures, any number of players.
+- [`cardtable/docs/agents/checking.md`](https://tools.galk.cc/cardtable/docs/agents/checking.md): The check loop from a shell: validate a box, play a scenario without a browser, play in the real app with two automated players, what to look for in a screenshot, how to read each error.
+- [`cardtable/docs/agents/pitfalls.md`](https://tools.galk.cc/cardtable/docs/agents/pitfalls.md): What goes wrong at a real table: leaking hidden information, breaking on a phone, breaking on a reload, tripping the time and flood limits, ids that change, rules too loose or too tight, layout traps.
+- [`cardtable/docs/agents/art.md`](https://tools.galk.cc/cardtable/docs/agents/art.md): Art without an artist: what the app draws from colours and labels alone, making images from SVG text in a shell, formats, sizes, limits.
+
+## Tools
+
+- [`cardtable/tools/box.mjs`](https://tools.galk.cc/cardtable/tools/box.mjs): The checker. `node cardtable/tools/box.mjs check <folder | game.json | box.zip | rules.js> [scenario.json] [--players N] [--seed N] [--no-rules] [--trace]` validates a box with the app's own code, lays it out, runs its rules and a scenario of actions and expectations; `pack <folder> [out.zip]` writes the file a person uploads. No dependencies; exit status 0, 1 (the box failed) or 2 (a bad command).
+- [`cardtable/tools/play.js`](https://tools.galk.cc/cardtable/tools/play.js): Plays a box in the real app from Node: a local server and relay, one Chromium per player (desktop or phone), the box uploaded through the 📦 dialog, helpers to drag, tap, press, answer and take screenshots. Needs `cd cardtable/tests && npm install` and Playwright.
+- [`cardtable/tools/svg2png.js`](https://tools.galk.cc/cardtable/tools/svg2png.js): `node cardtable/tools/svg2png.js in.svg out.png [width]`: draws SVG text to a PNG with the same Chromium.
+
+The checker needs only these files beside itself, at the same relative paths: [`cardtable/core.js`](https://tools.galk.cc/cardtable/core.js), [`cardtable/grid.js`](https://tools.galk.cc/cardtable/grid.js), [`cardtable/templates.js`](https://tools.galk.cc/cardtable/templates.js), [`cardtable/store.js`](https://tools.galk.cc/cardtable/store.js), [`cardtable/boxio.js`](https://tools.galk.cc/cardtable/boxio.js).
+
+## Examples
+
+Complete, tested games. Each folder holds `game.json`, `scenario.json` (the checker's test), `play.js` (the real app's test), a `README.md`, and `rules.js` and images where the game has them.
+
+- `cardtable/docs/agents/examples/noughts/` — Noughts and Crosses: a box with no rules. Files: [`README.md`](https://tools.galk.cc/cardtable/docs/agents/examples/noughts/README.md), [`game.json`](https://tools.galk.cc/cardtable/docs/agents/examples/noughts/game.json), [`scenario.json`](https://tools.galk.cc/cardtable/docs/agents/examples/noughts/scenario.json), [`play.js`](https://tools.galk.cc/cardtable/docs/agents/examples/noughts/play.js).
+- `cardtable/docs/agents/examples/eights/` — Crazy Eights: a card game with rules, a question to a player, a score, one image. Files: [`README.md`](https://tools.galk.cc/cardtable/docs/agents/examples/eights/README.md), [`game.json`](https://tools.galk.cc/cardtable/docs/agents/examples/eights/game.json), [`rules.js`](https://tools.galk.cc/cardtable/docs/agents/examples/eights/rules.js), [`scenario.json`](https://tools.galk.cc/cardtable/docs/agents/examples/eights/scenario.json), [`play.js`](https://tools.galk.cc/cardtable/docs/agents/examples/eights/play.js), [`art/back.png`](https://tools.galk.cc/cardtable/docs/agents/examples/eights/art/back.png), [`art/back.svg`](https://tools.galk.cc/cardtable/docs/agents/examples/eights/art/back.svg).
+- `cardtable/docs/agents/examples/morris/` — Nine Men's Morris: a board game with strict rules, phases, captures and hints. Files: [`README.md`](https://tools.galk.cc/cardtable/docs/agents/examples/morris/README.md), [`game.json`](https://tools.galk.cc/cardtable/docs/agents/examples/morris/game.json), [`rules.js`](https://tools.galk.cc/cardtable/docs/agents/examples/morris/rules.js), [`scenario.json`](https://tools.galk.cc/cardtable/docs/agents/examples/morris/scenario.json), [`play.js`](https://tools.galk.cc/cardtable/docs/agents/examples/morris/play.js).
+- `cardtable/docs/agents/examples/liars-dice/` — Liar's Dice: hidden dice in private areas, bids, a reveal. Files: [`README.md`](https://tools.galk.cc/cardtable/docs/agents/examples/liars-dice/README.md), [`game.json`](https://tools.galk.cc/cardtable/docs/agents/examples/liars-dice/game.json), [`rules.js`](https://tools.galk.cc/cardtable/docs/agents/examples/liars-dice/rules.js), [`scenario.json`](https://tools.galk.cc/cardtable/docs/agents/examples/liars-dice/scenario.json), [`scenario-end.json`](https://tools.galk.cc/cardtable/docs/agents/examples/liars-dice/scenario-end.json), [`play.js`](https://tools.galk.cc/cardtable/docs/agents/examples/liars-dice/play.js).
+
+## Optional
+
+- [`cardtable/docs/index.html`](https://tools.galk.cc/cardtable/docs/index.html): The manual for people, plain pages: start here when the person asks how the app works. Also [playing](https://tools.galk.cc/cardtable/docs/play.html), [making a game](https://tools.galk.cc/cardtable/docs/make-a-game.html), [scripting rules](https://tools.galk.cc/cardtable/docs/rules.html), [the field reference](https://tools.galk.cc/cardtable/docs/reference.html), [asking an AI agent](https://tools.galk.cc/cardtable/docs/agents.html) and [what is safe](https://tools.galk.cc/cardtable/docs/security.html).
+- [`cardtable/README.md`](https://tools.galk.cc/cardtable/README.md): The app's own manual for people: how to play, every control, how it works.
+- [`cardtable/ENGINE.md`](https://tools.galk.cc/cardtable/ENGINE.md): The rules engine as its authors describe it, for readers who want the internals. Not needed to make a game.

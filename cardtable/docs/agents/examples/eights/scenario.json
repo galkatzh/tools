@@ -1,0 +1,27 @@
+{
+  "note": "Seed 7 fixes the shuffle, so the same cards come on every run. The steps find a legal card with an expression rather than naming one.",
+  "players": ["Ann", "Bob", "Cy"],
+  "seed": 7,
+  "steps": [
+    { "note": "the deal", "expect": ["hand('Ann').length === 5 && hand('Bob').length === 5 && hand('Cy').length === 5", "t.item(data.stock).cards.length === 36", "t.item(data.discard).cards.length === 1", "pub.turn === P.Ann"] },
+    { "note": "nobody sees another hand, or into the Stock", "expect": ["view('Bob').hand.length === 5", "!('cards' in view('Bob').items[data.stock])", "view('Bob').items[data.stock].n === 36"] },
+    { "note": "out of turn", "as": "Bob", "act": { "t": "draw", "id": "=data.stock" }, "refused": "Not your turn" },
+    { "note": "strict: the Stock cannot be flipped or looked into", "as": "Ann", "act": { "t": "flip", "id": "=data.stock" }, "refused": "Not a move in this game" },
+    { "as": "Ann", "act": { "t": "peek", "id": "=data.stock" }, "refused": "Not a move in this game" },
+    { "note": "a card that matches neither suit nor rank", "as": "Ann",
+      "act": { "t": "play", "idx": "=hand('Ann').findIndex((c) => { const k = t.card(c); return k.rank !== '8' && k.rank !== data.rank && k.suit !== data.suit; })", "x": 500, "y": 500 },
+      "refused": "Play a ♠, a 5 or an 8" },
+    { "note": "Ann draws: her turn ends. Seats go clockwise: Cy sat down between Ann and Bob", "as": "Ann", "act": { "t": "draw", "id": "=data.stock" }, "expect": ["hand('Ann').length === 6", "pub.turn === P.Cy"] },
+    { "note": "Cy's only card that fits is an eight: it goes on anything, wherever it is dropped, and Cy is asked for a suit", "as": "Cy",
+      "act": { "t": "play", "idx": "=hand('Cy').findIndex((c) => t.card(c).rank === '8')", "x": 300, "y": 300 },
+      "expect": ["hand('Cy').length === 4", "t.item(data.discard).cards.length === 2", "t.find({ kind: 'card' }).length === 0", "view('Cy').asks[0].id === 'suit'", "pub.turn === P.Cy"] },
+    { "note": "nobody moves until Cy has answered", "as": "Bob", "act": { "t": "draw", "id": "=data.stock" }, "refused": "Not your turn" },
+    { "note": "the host's tab reloads while the question waits", "reload": true, "expect": ["view('Cy').asks[0].id === 'suit'", "hand('Cy').length === 4"] },
+    { "as": "Cy", "answer": "♥", "expect": ["data.suit === '♥'", "pub.turn === P.Bob", "last.said[0] === 'Cy names ♥'"] },
+    { "note": "Bob must follow hearts", "as": "Bob",
+      "act": { "t": "play", "idx": "=hand('Bob').findIndex((c) => t.card(c).suit === '♠')", "x": 500, "y": 500 }, "refused": "Play a ♥ or an 8" },
+    { "as": "Bob", "act": { "t": "play", "idx": "=hand('Bob').findIndex((c) => t.card(c).suit === '♥')", "x": 500, "y": 500 }, "expect": ["hand('Bob').length === 4", "pub.turn === P.Ann"] },
+    { "note": "Cy leaves; the turn skips an absent player", "leave": "Cy" },
+    { "as": "Ann", "act": { "t": "draw", "id": "=data.stock" }, "expect": "pub.turn === P.Bob" }
+  ]
+}

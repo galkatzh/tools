@@ -1,0 +1,31 @@
+{
+  "name": "Liar's Dice",
+  "players": [2, 4],
+  "table": { "shape": "rect", "w": 1000, "h": 1000, "felt": "#3b2f2f" },
+  "seats": [
+    { "id": "south", "name": "South", "edge": "bottom", "color": "#dc2626" },
+    { "id": "north", "name": "North", "edge": "top", "color": "#2563eb" },
+    { "id": "west", "name": "West", "edge": "left", "color": "#16a34a" },
+    { "id": "east", "name": "East", "edge": "right", "color": "#d97706" }
+  ],
+  "backs": [
+    { "id": "cup", "color": "#111827", "label": "?" }
+  ],
+  "pieces": [
+    { "id": "mat", "name": "Mat", "kind": "board", "w": 620, "faces": [{ "color": "#4a3b3b" }],
+      "zones": [
+        { "id": "south", "poly": [[140, 480], [480, 480], [480, 600], [140, 600]], "owner": "seat:south", "private": "keep", "label": "cup" },
+        { "id": "west", "poly": [[20, 140], [140, 140], [140, 480], [20, 480]], "owner": "seat:west", "private": "keep", "label": "cup" },
+        { "id": "north", "poly": [[140, 20], [480, 20], [480, 140], [140, 140]], "owner": "seat:north", "private": "keep", "label": "cup" },
+        { "id": "east", "poly": [[480, 140], [600, 140], [600, 480], [480, 480]], "owner": "seat:east", "private": "keep", "label": "cup" }
+      ] },
+    { "id": "die", "name": "Die", "kind": "die", "w": 60, "back": "cup" }
+  ],
+  "setup": [
+    { "piece": "mat", "at": "center" },
+    { "forEachSeat": [
+      { "piece": "die", "at": { "seat": [-132, 220] }, "count": 5, "spread": [66, 0], "owner": "seat" }
+    ] }
+  ],
+  "rules": "rules.js"
+}
